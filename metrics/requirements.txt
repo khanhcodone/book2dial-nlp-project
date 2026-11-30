@@ -1,7 +1,16 @@
-transformers
-bert_score
-nltk
-newsroom
-sentence-transformers
-scikit-learn
-questeval
+# Python 3.11 is recommended for the upstream QuestEval code.
+transformers==4.48.3
+bert_score==0.3.13
+nltk==3.10.4
+sentence-transformers==3.4.1
+scikit-learn==1.9.1
+
+# QuestEval uses datasets.load_metric, removed in newer datasets releases.
+datasets==2.19.0
+sentencepiece==0.2.3
+Unidecode==1.4.0
+spacy==3.8.18
+
+# Install QuestEval from its upstream source with --no-deps after this file.
+# Its published setup pins Transformers 4.8.1 and spaCy 3.0.6, which conflict
+# with supported Python versions and the compatible versions listed above.

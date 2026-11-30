@@ -1,12 +1,11 @@
+"""Extractive density metric. Maintainer: Long (work item D)."""
 import json
 import argparse
 import csv
-from newsroom.analyze import Fragments
+from fragments import density as fragment_density
 
 def density(context, history):
-
-    fragments = Fragments(history, context)
-    return fragments.density()
+    return fragment_density(history, context)
 
 def process_jsonl(file_path, output_path, device):
 

@@ -1,3 +1,4 @@
+"""One minus answer overlap metric. Maintainer: Long (work item D)."""
 import json
 import argparse
 import csv

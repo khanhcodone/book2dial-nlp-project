@@ -1,3 +1,4 @@
+"""QFactScore metric. Maintainer: Long (work item D)."""
 import json
 import argparse
 import csv
@@ -5,8 +6,8 @@ from sentence_transformers import SentenceTransformer
 from transformers import pipeline
 from sklearn.metrics.pairwise import cosine_similarity
 
-embed_model = SentenceTransformer('msmarco-distilbert-cos-v5') 
-qa_model = pipeline('question-answering', model='distilbert-base-cased-distilled-squad')
+embed_model = None
+qa_model = None
 
 def compute_similarity(question, answer):
     embeddings = embed_model.encode([question, answer])
@@ -31,7 +32,11 @@ def QFactScore_new(question, answer, context):
     return alpha*context_alignment + beta*answer_relevance
 
 def process_jsonl(file_path, output_path, device):
-    device = 0 if device == 'gpu' else -1  # 0 for GPU (cuda), -1 for CPU
+    global embed_model, qa_model
+    device_name = "cuda:0" if device == "gpu" else "cpu"
+    embed_model = SentenceTransformer('msmarco-distilbert-cos-v5', device=device_name)
+    qa_model = pipeline('question-answering', model='distilbert-base-cased-distilled-squad',
+                        device=0 if device == "gpu" else -1)
 
     with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
         csv_writer = csv.writer(output_file)

@@ -1,3 +1,4 @@
+"""BF1(q_t, a_<t) metric. Maintainer: Long (work item D)."""
 import json
 import argparse
 import csv
@@ -6,14 +7,11 @@ import nltk
 from nltk.stem import WordNetLemmatizer
 nltk.download('wordnet')
 
-def init_bert_scorer():
+def init_bert_scorer(device):
     """
     Initialize the BERTScorer with the DeBERTa model.
     """
-    return BERTScorer(lang="en", model_type="microsoft/deberta-large-mnli")
-
-
-scorer1 = init_bert_scorer()
+    return BERTScorer(lang="en", model_type="microsoft/deberta-large-mnli", device=device)
 
 
 def compute_f1(a_pred,a_gold , scorer):
@@ -26,7 +24,7 @@ def compute_f1(a_pred,a_gold , scorer):
 
 
 def process_jsonl(file_path, output_path, device):
-    device = 0 if device == 'gpu' else -1  # 0 for GPU (cuda), -1 for CPU
+    scorer1 = init_bert_scorer("cuda:0" if device == "gpu" else "cpu")
 
     with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
         csv_writer = csv.writer(output_file)

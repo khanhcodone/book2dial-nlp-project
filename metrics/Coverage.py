@@ -1,12 +1,11 @@
+"""Extractive coverage metric. Maintainer: Long (work item D)."""
 import json
 import argparse
 import csv
-from newsroom.analyze import Fragments
+from fragments import coverage as fragment_coverage
 
 def coverage(context, history):
-
-    fragments = Fragments(history, context)
-    return fragments.coverage()
+    return fragment_coverage(history, context)
 
 def process_jsonl(file_path, output_path, device):
 

@@ -1,13 +1,41 @@
+"""QuestEval metric. Maintainer: Long (work item D)."""
 import json
 import argparse
 import csv
 from questeval.questeval_metric import QuestEval
+
+
+def patch_t5_generation(questeval):
+    """Pass T5's configured start token explicitly for modern Transformers."""
+    patched = set()
+    for group in questeval.models.values():
+        if not isinstance(group, dict):
+            continue
+        for api_model in group.values():
+            model = getattr(api_model, "model", None)
+            if model is None or id(model) in patched:
+                continue
+            patched.add(id(model))
+            original_generate = model.generate
+            start_token_id = model.config.decoder_start_token_id
+            if start_token_id is None:
+                start_token_id = api_model.tokenizer.pad_token_id
+
+            def generate_compat(*args, _generate=original_generate,
+                                _start_id=start_token_id, **kwargs):
+                if kwargs.get("decoder_start_token_id") is None:
+                    kwargs["decoder_start_token_id"] = _start_id
+                return _generate(*args, **kwargs)
+
+            model.generate = generate_compat
+
 
 def process_jsonl(file_path, output_path, device):
     if device == 'gpu':
         questeval = QuestEval(no_cuda=False)
     else:
         questeval = QuestEval(no_cuda=True)
+    patch_t5_generation(questeval)
     with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
         csv_writer = csv.writer(output_file)
         csv_writer.writerow(['QuestEval:'])  # Writing header

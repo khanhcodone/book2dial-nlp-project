@@ -1,11 +1,10 @@
+"""Answerability metric. Maintainer: Long (work item D)."""
 import json
 import argparse
 import csv
 from transformers import pipeline
 
-qa_model = pipeline('question-answering', model='distilbert-base-cased-distilled-squad')
-
-def unanswerability(question,  answer,context):
+def unanswerability(question, answer, context, qa_model):
     if not question or not answer or answer.upper() == 'CANNOTANSWER':
         return 1
     if not question.endswith('?'):
@@ -21,6 +20,7 @@ def unanswerability(question,  answer,context):
 
 def process_jsonl(file_path, output_path, device):
     device = 0 if device == 'gpu' else -1  # 0 for GPU (cuda), -1 for CPU
+    qa_model = pipeline('question-answering', model='distilbert-base-cased-distilled-squad', device=device)
 
     with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
         csv_writer = csv.writer(output_file)
@@ -37,7 +37,7 @@ def process_jsonl(file_path, output_path, device):
             for i in range(0, len(dialogue), 2):
                 question = dialogue[i]
                 answer = dialogue[i + 1]
-                score = unanswerability(question, answer, context)
+                score = unanswerability(question, answer, context, qa_model)
                 line_score += score
                 num_pairs += 1
 
