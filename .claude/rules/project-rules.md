@@ -17,7 +17,7 @@
 - Textbook input (`example_textbook_data/*.json`): `{"data":[{title, paragraphs:[{context,id}], section_title, chapter_learning_objectives[], chapter_summary, chapter_introduction, bold_terms[], chapter_concept:[{name,description}]}]}`.
 - Released dialogue dataset (`generated_dataset/*.jsonl`): each line is `{title, history:[q1,a1,q2,a2,...], qas, uid}`.
 - The group dataset (section 4) MUST be JSONL, one dialogue per line. Keep the original fields `title, history, qas, uid`, add `context`, and add traceability fields:
-  `id` (format `gXX_<member code>_0001`), `source` (OpenStax book + URL + license), `generator` (model, call date), `annotator`, `labels` (scores for the 7 criteria per QA pair), `llm_labels`, `date`.
+  `id` (format `g03_<member code>_0001`), `source` (OpenStax book + URL + license), `generator` (model, call date), `annotator`, `labels` (scores for the 7 criteria per QA pair), `llm_labels`, `date`.
 - The scripts in `metrics/` read `{context, dialogue:[q,a,...]}`. A single shared conversion script is required; never convert by hand.
 
 ## 3. Required criteria and metrics (as in the paper)
@@ -123,8 +123,8 @@ Folders added by the group:
 ## 16. Open decisions (update when answered)
 | # | Decision | Current proposal | Status |
 |---|---|---|---|
-| 1 | What counts as "1 sample" for the 250 per member | 1 QA pair (about 42 dialogues x 6 pairs per member) | waiting for the lecturer |
-| 2 | Group number `XX` used in sample ids | placeholder `gXX` | waiting for the lecturer |
+| 1 | What counts as "1 sample" for the 250 per member | 1 QA pair (about 42 dialogues x 6 pairs per member) | decided by the lecturer (2026-11-20) |
+| 2 | Group number used in sample ids | `g03` | decided (2026-12-15) |
 | 3 | Dataset language | English, as in the paper | waiting for the lecturer |
 | 4 | Value format of `labels` and `llm_labels` | one 0/1 value per criterion for each QA pair | to be agreed by the group |
 | 5 | Which basic method families are accepted for a generation paper | reduce part 2 to the subtask `(S, h<t, q_t) -> a_t` | waiting for the lecturer |

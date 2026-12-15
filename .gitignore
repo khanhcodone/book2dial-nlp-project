@@ -36,3 +36,5 @@ data/raw_openstax/
 # Test runs and rotated logs
 data/group/raw/
 results/*.old-*.csv
+# Per-call LLM log: error messages can contain the provider user id
+results/llm_calls.csv
