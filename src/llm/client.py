@@ -181,8 +181,8 @@ class LLMClient:
             return result
 
         result = self._call_api(model, messages, key, temperature, max_tokens, seed)
-        # Only successful calls are cached, so failed calls are retried on the next run.
-        if cache_file is not None and result.error is None:
+        # Only successful, valid calls are cached, so failed or empty calls are retried on the next run.
+        if cache_file is not None and result.ok:
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             entry = {
                 "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -263,6 +263,9 @@ class LLMClient:
             return LLMResult(text=None, model=raw.get("model") or model, cache_key=key,
                              latency_s=round(latency, 3), attempts=attempt,
                              error=f"ProviderError: {raw['error']}")
+        finish_reason = choices[0].get("finish_reason") if choices else None
+        # An empty text or a text cut off by the token limit is not a usable output.
+        invalid = not (text and text.strip()) or finish_reason == "length"
         return LLMResult(
             text=text,
             model=raw.get("model") or model,
@@ -272,8 +275,8 @@ class LLMClient:
             cost_usd=float(cost) if cost is not None else None,
             latency_s=round(latency, 3),
             attempts=attempt,
-            invalid=not (text and text.strip()),
-            raw={"id": raw.get("id"), "finish_reason": choices[0].get("finish_reason") if choices else None},
+            invalid=invalid,
+            raw={"id": raw.get("id"), "finish_reason": finish_reason},
         )
 
     # --------------------------------------------------------------- logging

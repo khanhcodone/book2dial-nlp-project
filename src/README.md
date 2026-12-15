@@ -28,6 +28,18 @@ python -m src.collect.generate_dialogs --dump-prompts prompts/persona_v1
 In other scripts: `from src.llm import LLMClient; LLMClient(model=...).chat(prompt)` returns an `LLMResult`
 (text, tokens, cost, latency, cached, error). Calls use temperature 0, are cached in `cache/llm/` (git-ignored),
 are retried at most 3 times, and are logged to the CSV given as `log_path` (`results/llm_calls.csv` in the generator).
+Only valid outputs are cached: an empty output or one cut off by the token limit is marked invalid and not cached.
+
+Student turns are checked before they are stored: a turn that starts with `Teacher:` / `Answer:` or contains no `?`
+is rejected (the paper's released data has 139 such turns). The generator then asks again at most 2 times, adding a
+numbered note to the end of the original prompt, so each retry has its own cache key and stays reproducible. The
+number of rejected turns is written to each record (`rejected_student_turns`) and to `results/pipeline_stats.csv`.
+
+Add the group fields (`id` = `g03_<A|B|C|D>_0001`, `source`, `date`, empty `annotator` / `labels` / `llm_labels`):
+```bash
+python -m src.collect.finalize_group --input data/group/raw/<file>.jsonl --output data/group/<member>.jsonl \
+    --member C --source-title "<book title>" --source-url "<book url>" --license "<license>"
+```
 
 Rules: every script takes input and output paths as arguments, uses seed 42, and never contains a key.
 See `.claude/rules/project-rules.md`.

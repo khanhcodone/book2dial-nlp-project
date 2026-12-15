@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import uuid
@@ -35,8 +36,17 @@ REASONING_CHOICES = {"off": False, "on": True, "default": None}
 UID_NAMESPACE = uuid.UUID("6f1c2d1e-7b2a-4c55-9a8e-b00c2d1a0001")  # fixed, for reproducible uids
 STATS_FIELDS = ["timestamp", "step", "input", "output", "info_level", "model",
                 "sections_in", "skipped_done", "dialogues_out", "failed",
+                "rejected_student_turns",
                 "api_calls", "cached_calls", "prompt_tokens", "completion_tokens",
                 "cost_usd", "api_seconds", "wait_seconds"]
+
+# Student output checks (see is_valid_question).
+MAX_QUESTION_RETRIES = 2  # extra student calls when the output is not a question
+RETRY_NOTE = ("\n\nNote (retry {attempt}): your previous output was not a question. "
+              "Reply with exactly one question.")
+STUDENT_LABEL = re.compile(r"^(?:student|question)\s*:\s*", re.IGNORECASE)
+WRONG_ROLE_LABEL = re.compile(r"^(?:teacher|answer)\s*:", re.IGNORECASE)
+QUOTE_CHARS = "\"'“”‘’"
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -52,23 +62,71 @@ def append_jsonl(path: Path, record: dict) -> None:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def generate_dialog(client, section: dict, info_level: str, turns: int) -> tuple[list, list]:
-    """Run the student/teacher loop for one subsection. Returns (pairs, errors)."""
+def clean_question(text: str | None) -> str:
+    """Strip whitespace, surrounding quotes and a leading Student:/Question: label."""
+    text = (text or "").strip()
+    for _ in range(2):  # quotes and label can appear in either order
+        if len(text) >= 2 and text[0] in QUOTE_CHARS and text[-1] in QUOTE_CHARS:
+            text = text[1:-1].strip()
+        text = STUDENT_LABEL.sub("", text).strip()
+    return text
+
+
+def is_valid_question(text: str) -> bool:
+    """A student turn must be a question, not a teacher answer.
+
+    The paper's released data has 139 "questions" that start with "Teacher:" because
+    the model continued the conversation as the teacher; this check rejects them.
+    """
+    return bool(text) and not WRONG_ROLE_LABEL.match(text) and "?" in text
+
+
+def ask_student(client, fields: dict, history: str, info_level: str) -> tuple[str | None, dict | None, int]:
+    """Ask for one student question and retry when the output is not a question.
+
+    Each retry appends a numbered note, so the prompt (and its cache key) differs and
+    the retry is still reproducible at temperature 0. The original prompt is unchanged.
+    Returns (question or None, error or None, number of rejected outputs).
+    """
+    prompt = student_prompt(fields, history, info_level)
+    rejected = 0
+    last_output = None
+    for attempt in range(MAX_QUESTION_RETRIES + 1):
+        q = client.chat(prompt if attempt == 0 else prompt + RETRY_NOTE.format(attempt=attempt))
+        if not q.ok:
+            return None, {"error": q.error or "invalid output (empty or cut off)"}, rejected
+        question = clean_question(q.text)
+        if is_valid_question(question):
+            return question, None, rejected
+        rejected += 1
+        last_output = q.text
+    return None, {"error": f"no valid question after {MAX_QUESTION_RETRIES + 1} attempts",
+                  "last_output": (last_output or "")[:300]}, rejected
+
+
+def generate_dialog(client, section: dict, info_level: str, turns: int) -> tuple[list, list, int]:
+    """Run the student/teacher loop for one subsection.
+
+    Returns (pairs, errors, number of rejected student outputs).
+    """
     fields = section_fields(section)
     pairs: list[tuple[str, str]] = []
+    rejected = 0
     for turn in range(turns // 2):
         history = format_history(pairs)
-        q = client.chat(student_prompt(fields, history, info_level))
-        if not q.ok:
-            return pairs, [{"turn": turn, "role": "student", "error": q.error or "empty output"}]
-        a = client.chat(teacher_prompt(fields, history, q.text))
+        question, error, n_rejected = ask_student(client, fields, history, info_level)
+        rejected += n_rejected
+        if error is not None:
+            return pairs, [{"turn": turn, "role": "student", **error}], rejected
+        a = client.chat(teacher_prompt(fields, history, question))
         if not a.ok:
-            return pairs, [{"turn": turn, "role": "teacher", "error": a.error or "empty output"}]
-        pairs.append((q.text, a.text))
-    return pairs, []
+            return pairs, [{"turn": turn, "role": "teacher",
+                            "error": a.error or "invalid output (empty or cut off)"}], rejected
+        pairs.append((question, a.text))
+    return pairs, [], rejected
 
 
-def build_record(section, idx, pairs, errors, args, client) -> dict:
+def build_record(section, idx, pairs, errors, rejected, args, client) -> dict:
     history = [text for pair in pairs for text in pair]
     uid_seed = f"{Path(args.input).name}|{idx}|{args.info}|{client.model}|{PROMPT_VERSION}"
     return {
@@ -89,6 +147,7 @@ def build_record(section, idx, pairs, errors, args, client) -> dict:
             "prompt_version": PROMPT_VERSION,
             "date": datetime.now(timezone.utc).date().isoformat(),
         },
+        "rejected_student_turns": rejected,
         "errors": errors,
     }
 
@@ -128,14 +187,15 @@ def run(args) -> int:
           f"sections {args.start}..{end - 1} ({len(indices)}), already done: "
           f"{len(done & set(indices))}")
 
-    n_out = n_failed = n_skipped = 0
+    n_out = n_failed = n_skipped = n_rejected = 0
     start_time = time.perf_counter()
     for idx in indices:
         if idx in done:
             n_skipped += 1
             continue
-        pairs, errors = generate_dialog(client, data[idx], args.info, args.turns)
-        record = build_record(data[idx], idx, pairs, errors, args, client)
+        pairs, errors, rejected = generate_dialog(client, data[idx], args.info, args.turns)
+        n_rejected += rejected
+        record = build_record(data[idx], idx, pairs, errors, rejected, args, client)
         if errors:
             n_failed += 1
             failed[idx] = record
@@ -150,13 +210,14 @@ def run(args) -> int:
 
     s = client.stats()
     print(f"done in {time.perf_counter() - start_time:.1f}s | out={n_out} failed={n_failed} "
-          f"skipped={n_skipped} | {json.dumps(s)}")
+          f"skipped={n_skipped} rejected_student_turns={n_rejected} | {json.dumps(s)}")
     if args.stats_csv:
         append_csv_row(args.stats_csv, STATS_FIELDS, {
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "step": "generate_dialogs", "input": args.input, "output": args.output,
             "info_level": args.info, "model": client.model, "sections_in": len(indices),
             "skipped_done": n_skipped, "dialogues_out": n_out, "failed": n_failed,
+            "rejected_student_turns": n_rejected,
             "api_calls": s["api_calls"], "cached_calls": s["cached"],
             "prompt_tokens": s["prompt_tokens"], "completion_tokens": s["completion_tokens"],
             "cost_usd": s["cost_usd"], "api_seconds": s["api_seconds"],
