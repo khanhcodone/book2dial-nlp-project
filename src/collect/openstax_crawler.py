@@ -74,7 +74,7 @@ def can_fetch(base_url: str, target_url: str, user_agent: str) -> bool:
         rp.read()
         return rp.can_fetch(user_agent, target_url)
     except Exception:
-        return True
+        return False
 
 
 def extract_pages_root(toc_url: str) -> str:
@@ -125,6 +125,7 @@ def crawl_openstax(
     out_dir: Path,
     max_sections: int = 55,
     delay_sec: float = 1.0,
+    license: str = "CC BY 4.0",
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     ua = DEFAULT_HEADERS["User-Agent"]
@@ -166,7 +167,7 @@ def crawl_openstax(
 
     manifest = {
         "toc_url": toc_url,
-        "license": "CC BY 4.0",
+        "license": license,
         "in_count": in_count,
         "out_count": len(saved_records),
         "records": saved_records,
