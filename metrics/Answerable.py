@@ -22,7 +22,9 @@ def process_jsonl(file_path, output_path, device):
     device = 0 if device == 'gpu' else -1  # 0 for GPU (cuda), -1 for CPU
     qa_model = pipeline('question-answering', model='distilbert-base-cased-distilled-squad', device=device)
 
-    with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
+    with open(file_path, 'r', encoding='utf-8') as file, open(
+        output_path, 'w', newline='', encoding='utf-8'
+    ) as output_file:
         csv_writer = csv.writer(output_file)
         csv_writer.writerow(['Answerable Score:'])  # Writing header
 

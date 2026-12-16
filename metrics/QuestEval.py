@@ -36,27 +36,33 @@ def process_jsonl(file_path, output_path, device):
     else:
         questeval = QuestEval(no_cuda=True)
     patch_t5_generation(questeval)
-    with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
+    with open(file_path, 'r', encoding='utf-8') as file:
+        dialogues = [json.loads(line) for line in file if line.strip()]
+
+    questions, answers, pair_counts = [], [], []
+    for row in dialogues:
+        dialogue = row['dialogue']
+        if len(dialogue) % 2:
+            raise ValueError("Dialogue has an unmatched question or answer")
+        pair_counts.append(len(dialogue) // 2)
+        questions.extend(dialogue[0::2])
+        answers.extend(dialogue[1::2])
+
+    pair_scores = []
+    if questions:
+        pair_scores = questeval.corpus_questeval(
+            hypothesis=questions, sources=answers
+        )['ex_level_scores']
+
+    with open(output_path, 'w', newline='', encoding='utf-8') as output_file:
         csv_writer = csv.writer(output_file)
         csv_writer.writerow(['QuestEval:'])  # Writing header
-
-        for line in file:
-            data = json.loads(line)
-            context = data['context']
-            dialogue = data['dialogue']
-
-            line_score = 0
-            num_pairs = 0
-
-            for i in range(0, len(dialogue), 2):
-                question = dialogue[i]
-                answer = dialogue[i + 1]
-                score = questeval.corpus_questeval(hypothesis=[question], sources=[answer])
-                line_score += score['corpus_score']
-                num_pairs += 1
-
-            average_score = line_score / num_pairs if num_pairs > 0 else 0
-            csv_writer.writerow([average_score])  # Writing average score of each line
+        score_offset = 0
+        for pair_count in pair_counts:
+            scores = pair_scores[score_offset:score_offset + pair_count]
+            score_offset += pair_count
+            average_score = sum(scores) / len(scores) if scores else 0
+            csv_writer.writerow([average_score])  # One average per dialogue
 
 def main():
     parser = argparse.ArgumentParser(description="Process a JSONL file for QA scoring.")
