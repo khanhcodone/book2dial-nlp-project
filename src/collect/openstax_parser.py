@@ -129,8 +129,10 @@ def parse_section_html(
             seen_obj.add(low_item)
             learning_objectives.append(item_txt)
 
-    chapter_summary = para_texts[-1] if len(para_texts) > 1 else ""
-    chapter_introduction = para_texts[0] if len(para_texts) > 1 else ""
+    # Do not use OpenStax content for LLM training/generation due to AI terms of use.
+    # Avoid setting chapter summary/introduction from first/last section paragraphs.
+    chapter_summary = ""
+    chapter_introduction = ""
 
     chapter_concept: List[dict] = []
     for dt, dd in zip(main_el.find_all("dt"), main_el.find_all("dd")):

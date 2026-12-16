@@ -38,3 +38,4 @@ data/group/raw/
 results/*.old-*.csv
 # Per-call LLM log: error messages can contain the provider user id
 results/llm_calls.csv
+data/raw_books/
