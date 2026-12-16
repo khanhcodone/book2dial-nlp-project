@@ -21,7 +21,9 @@ def compute_f1(a_pred,a_gold , scorer):
 def process_jsonl(file_path, output_path, device):
     scorer1 = init_bert_scorer("cuda:0" if device == "gpu" else "cpu")
 
-    with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
+    with open(file_path, 'r', encoding='utf-8') as file, open(
+        output_path, 'w', newline='', encoding='utf-8'
+    ) as output_file:
         csv_writer = csv.writer(output_file)
         csv_writer.writerow(['BF1(qt,at) score:'])  # Writing header
 

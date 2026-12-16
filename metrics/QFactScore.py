@@ -8,6 +8,8 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 embed_model = None
 qa_model = None
+ALPHA = 1
+BETA = 1
 
 def compute_similarity(question, answer):
     embeddings = embed_model.encode([question, answer])
@@ -26,10 +28,42 @@ def QFactScore_new(question, answer, context):
 
     # Step 2: Answer Relevance
     answer_relevance = compute_similarity(question.lower(), answer.lower())
-    alpha = 1
-    beta = 1
     # Final CAA score
-    return alpha*context_alignment + beta*answer_relevance
+    return ALPHA * context_alignment + BETA * answer_relevance
+
+
+def score_pairs_in_batches(pairs, qa_batch_size=16, embedding_batch_size=64):
+    """Score (question, answer, context) triples in batches without changing the formula."""
+    scores = [0.0] * len(pairs)
+    valid_indices = [
+        index for index, (question, answer, _) in enumerate(pairs)
+        if question and answer and answer.upper() != "CANNOTANSWER" and question.endswith("?")
+    ]
+    if not valid_indices:
+        return scores
+
+    questions = [pairs[index][0] for index in valid_indices]
+    contexts = [pairs[index][2] for index in valid_indices]
+    qa_outputs = qa_model(question=questions, context=contexts, batch_size=qa_batch_size)
+
+    embedding_texts = []
+    for index, qa_output in zip(valid_indices, qa_outputs):
+        question, answer, _ = pairs[index]
+        embedding_texts.extend((answer.lower(), qa_output["answer"].lower(), question.lower()))
+    embeddings = embed_model.encode(
+        embedding_texts, batch_size=embedding_batch_size,
+        convert_to_numpy=True, show_progress_bar=False,
+    )
+    similarities = cosine_similarity(embeddings)
+
+    for valid_position, index in enumerate(valid_indices):
+        answer_index = valid_position * 3
+        model_answer_index = answer_index + 1
+        question_index = answer_index + 2
+        context_alignment = similarities[answer_index, model_answer_index]
+        answer_relevance = similarities[question_index, answer_index]
+        scores[index] = ALPHA * context_alignment + BETA * answer_relevance
+    return scores
 
 def process_jsonl(file_path, output_path, device):
     global embed_model, qa_model
@@ -38,26 +72,31 @@ def process_jsonl(file_path, output_path, device):
     qa_model = pipeline('question-answering', model='distilbert-base-cased-distilled-squad',
                         device=0 if device == "gpu" else -1)
 
-    with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
+    with open(file_path, 'r', encoding='utf-8') as file:
+        dialogues = [json.loads(line) for line in file if line.strip()]
+
+    dialogue_pairs = []
+    all_pairs = []
+    for row in dialogues:
+        dialogue = row["dialogue"]
+        if len(dialogue) % 2:
+            raise ValueError("Dialogue has an unmatched question or answer")
+        pairs = [
+            (dialogue[index], dialogue[index + 1], row["context"])
+            for index in range(0, len(dialogue), 2)
+        ]
+        dialogue_pairs.append(pairs)
+        all_pairs.extend(pairs)
+
+    pair_scores = score_pairs_in_batches(all_pairs)
+    score_offset = 0
+    with open(output_path, 'w', newline='', encoding='utf-8') as output_file:
         csv_writer = csv.writer(output_file)
         csv_writer.writerow(['QFactScore:'])  # Writing header
-
-        for line in file:
-            data = json.loads(line)
-            context = data['context']
-            dialogue = data['dialogue']
-
-            line_score = 0
-            num_pairs = 0
-
-            for i in range(0, len(dialogue), 2):
-                question = dialogue[i]
-                answer = dialogue[i + 1]
-                score = QFactScore_new(question, answer, context)
-                line_score += score
-                num_pairs += 1
-
-            average_score = line_score / num_pairs if num_pairs > 0 else 0
+        for pairs in dialogue_pairs:
+            scores = pair_scores[score_offset:score_offset + len(pairs)]
+            score_offset += len(pairs)
+            average_score = sum(scores) / len(scores) if scores else 0
             csv_writer.writerow([average_score])  # Writing average score of each line
 
 def main():

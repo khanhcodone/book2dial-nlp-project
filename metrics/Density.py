@@ -9,7 +9,9 @@ def density(context, history):
 
 def process_jsonl(file_path, output_path, device):
 
-    with open(file_path, 'r') as file, open(output_path, 'w', newline='') as output_file:
+    with open(file_path, 'r', encoding='utf-8') as file, open(
+        output_path, 'w', newline='', encoding='utf-8'
+    ) as output_file:
         csv_writer = csv.writer(output_file)
         csv_writer.writerow(['Density:'])  # Writing header
 
