@@ -1,0 +1,14 @@
+{
+  "seed": 42,
+  "skipped_turns": {
+    "train": 105,
+    "dev": 11,
+    "test": 27
+  },
+  "total_skipped": 143,
+  "valid_samples": {
+    "train": 4161,
+    "dev": 523,
+    "test": 507
+  }
+}

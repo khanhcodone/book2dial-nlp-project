@@ -57,28 +57,44 @@ def split_dialogues(records, rng):
 
 def make_turns(record):
     history = []
+    samples = []
+    skipped = 0
 
     for turn, qa in enumerate(record["qas"], start=1):
         sample_id = f"{record['uid']}-t{turn:02d}"
+
         question = normalize(qa["question"], "question")
         answer = normalize(qa["answer"]["text"], "answer")
 
         if not question or not answer:
             raise ValueError(f"{sample_id}: empty question or answer")
 
-        yield {
-            "id": sample_id,
-            "uid": record["uid"],
-            "domain": record["domain"],
-            "section_id": record["section_id"],
-            "title": record["title"],
-            "context": record["context"],
-            "history": history.copy(),
-            "question": question,
-            "reference": answer,
-        }
+        is_valid = (
+            not question.startswith(("Teacher:", "Answer:"))
+            and "?" in question
+        )
 
-        history.append({"question": question, "answer": answer})
+        if is_valid:
+            samples.append({
+                "id": sample_id,
+                "uid": record["uid"],
+                "domain": record["domain"],
+                "section_id": record["section_id"],
+                "title": record["title"],
+                "context": record["context"],
+                "history": history.copy(),
+                "question": question,
+                "reference": answer,
+            })
+        else:
+            skipped += 1
+
+        history.append({
+            "question": question,
+            "answer": answer
+        })
+
+    return samples, skipped
 
 
 def main():
@@ -94,6 +110,7 @@ def main():
     excluded = set(args.exclude_uid)
     seen_uids = set()
     rows = {name: [] for name in SPLITS}
+    skipped_stats = {name: 0 for name in SPLITS}
 
     print("domain     input  excluded  train  dev  test  (dialogues)")
     for domain in DOMAINS:
@@ -114,20 +131,46 @@ def main():
 
         for name, dialogues in parts.items():
             for dialogue in dialogues:
-                rows[name].extend(make_turns(dialogue))
+                samples, skipped = make_turns(dialogue)
 
-    unknown = excluded - seen_uids
-    if unknown:
-        raise ValueError(f"Unknown excluded uid(s): {sorted(unknown)}")
+                rows[name].extend(samples)
+                skipped_stats[name] += skipped
 
-    args.output.mkdir(parents=True, exist_ok=True)
-    for name, samples in rows.items():
-        path = args.output / f"{name}.jsonl"
-        with path.open("w", encoding="utf-8") as file:
-            for sample in samples:
-                file.write(json.dumps(sample, ensure_ascii=False) + "\n")
-        print(f"{path}: {len(samples)} QA pairs")
+        unknown = excluded - seen_uids
+        if unknown:
+            raise ValueError(f"Unknown excluded uid(s): {sorted(unknown)}")
 
+        args.output.mkdir(parents=True, exist_ok=True)
+        for name, samples in rows.items():
+            path = args.output / f"{name}.jsonl"
+            with path.open("w", encoding="utf-8") as file:
+                for sample in samples:
+                    file.write(json.dumps(sample, ensure_ascii=False) + "\n")
+            print(f"{path}: {len(samples)} QA pairs")
+
+        stats = {
+            "seed": args.seed,
+            "skipped_turns": skipped_stats,
+            "total_skipped": sum(skipped_stats.values()),
+            "valid_samples": {
+                name: len(samples)
+                for name, samples in rows.items()
+            },
+        }
+
+        stats_path = args.output / "split_stats.json"
+
+        stats_path.write_text(
+            json.dumps(stats, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8"
+        )
+
+        print("\nSkipped turns by split:")
+        for name in SPLITS:
+            print(f"{name}: {skipped_stats[name]}")
+
+        print(f"Total skipped: {stats['total_skipped']}")
+        print(f"Statistics saved to {stats_path}")
 
 if __name__ == "__main__":
     main()
