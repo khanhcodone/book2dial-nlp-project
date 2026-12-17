@@ -1,3 +1,5 @@
+# Run python -m src.evaluate --gold data/splits/dev.jsonl --pred results/m0_dev_predictions.jsonl --output results/m0_dev_scores.json for M0 prediction
+
 import argparse
 import json
 from importlib.metadata import version
@@ -64,7 +66,7 @@ def align_predictions(gold, predicted):
     return references, predictions
 
 
-def evaluate(references, predictions, model, device, batch_size):
+def evaluate(references, predictions, model, device, batch_size, rescale=False):
     bleu = BLEU(tokenize="13a", lowercase=False)
     bleu_value = bleu.corpus_score(predictions, [references]).score
 
@@ -81,7 +83,7 @@ def evaluate(references, predictions, model, device, batch_size):
         lang="en",
         device=device,
         batch_size=batch_size,
-        rescale_with_baseline=False,
+        rescale_with_baseline=rescale,
         return_hash=True,
     )
 
@@ -98,6 +100,7 @@ def evaluate(references, predictions, model, device, batch_size):
             "bert_hash": bert_hash,
             "bert_device": device,
             "bert_batch_size": batch_size,
+            "bert_rescale": rescale,
             "versions": {
                 name: version(name)
                 for name in ("sacrebleu", "rouge-score", "bert-score")
@@ -114,6 +117,7 @@ def main():
     parser.add_argument("--bert-model", default="roberta-large")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--rescale", action="store_true", help="Enable BERTScore baseline rescaling (default: disabled)")
     args = parser.parse_args()
 
     gold = read_text_by_id(args.gold, "reference")
@@ -121,7 +125,7 @@ def main():
     references, predictions = align_predictions(gold, predicted)
 
     result = evaluate(
-        references, predictions, args.bert_model, args.device, args.batch_size
+        references, predictions, args.bert_model, args.device, args.batch_size, rescale=args.rescale
     )
     result["gold_file"] = str(args.gold)
     result["prediction_file"] = str(args.pred)
