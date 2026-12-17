@@ -137,3 +137,103 @@ This repository builds on [eth-lre/book2dial](https://github.com/eth-lre/book2di
 - Project rules, plan and open questions: see [`.claude/`](.claude/). Start with [`.claude/rules/project-rules.md`](.claude/rules/project-rules.md).
 - **API keys:** never write a key into any file in this repository, including `Persona_models/.env.local` (upstream already tracks that file, so `.gitignore` does not protect it). For now use environment variables (PowerShell: `$env:OPENAI_API_KEY="<key>"`; bash: `export OPENAI_API_KEY=<key>`). The group's LLM wrapper will also read `.env`; see `.env.example`.
 - Do not commit raw downloaded data, model checkpoints or LLM caches (already in `.gitignore`).
+
+
+## Setup and quick check
+
+### 1. Environment setup
+
+Create and activate a virtual environment.
+
+Linux / macOS:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+Install PyTorch from the CPU wheel index:
+
+```bash
+python -m pip install torch==2.15.0 \
+    --index-url https://download.pytorch.org/whl/cpu
+```
+
+Install the remaining dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+### 2. Generate train/dev/test splits
+
+Run from the repository root:
+
+```bash
+python -m src.split \
+    --textbooks example_textbook_data \
+    --dialogues generated_dataset \
+    --output data/splits \
+    --seed 42
+```
+
+The script generates:
+
+- `data/splits/train.jsonl`
+- `data/splits/dev.jsonl`
+- `data/splits/test.jsonl`
+- `data/splits/split_stats.json`
+
+Dialogues are split using seed 42. Invalid student questions are excluded
+from QA samples but retained in the conversation history.
+
+The split statistics record the number of skipped turns for each split.
+
+### 3. Run M0 baseline
+
+M0 uses the first sentence of the textbook context as the prediction.
+
+Generate predictions on the development split:
+
+```bash
+python -m src.baselines.lead_k \
+    --input data/splits/dev.jsonl \
+    --output results/m0_dev_predictions.jsonl \
+    --k 1
+```
+
+### 4. Evaluate M0
+
+Run evaluation:
+
+```bash
+python -m src.evaluate \
+    --gold data/splits/dev.jsonl \
+    --pred results/m0_dev_predictions.jsonl \
+    --output results/m0_dev_scores.json
+```
+
+BERTScore uses `roberta-large` by default and runs on CPU.
+
+The first evaluation may download the pretrained model.
+
+BERTScore baseline rescaling is disabled by default.
+To enable it, pass `--rescale`:
+
+```bash
+python -m src.evaluate \
+    --gold data/splits/dev.jsonl \
+    --pred results/m0_dev_predictions.jsonl \
+    --output results/m0_dev_rescaled_scores.json \
+    --rescale
+```
+
+The evaluation JSON records the rescaling configuration.
+
