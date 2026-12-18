@@ -45,7 +45,9 @@ The first model-backed run may download model weights and NLTK WordNet data.
 Appendix C.4 defines QFactScore as the weighted sum
 `α · cos(QA(q, S), a) + β · cos(q, a)` with `α = β = 1`. The implementation uses `distilbert-base-cased-distilled-squad` for `QA(q, S)` and `msmarco-distilbert-cos-v5` for both cosine similarities. This is a sum of two similarities, not a probability constrained to `[0, 1]`; the formula was not changed to match the paper.
 
-On the 89 dialogue / 534 QA-pair dev split, QFactScore has mean `0.9970`, median `0.9886`, standard deviation `0.1285`, interquartile range `0.9026–1.0967`, and range `0.7378–1.2668`. Domain means are similarly close: business `0.9831` (n=12), math `1.0124` (n=14), science `1.0229` (n=23), social science `0.9809` (n=40). Per-dialogue scores are saved in `results/metrics_dev/qfactscore_dev.csv`.
+These scores use the 89 complete dev dialogues (534 QA pairs), before `src/split.py` started to drop invalid student questions (the current dev split has 523 QA pairs). Complete dialogues are kept here because the paper scores full dialogues and the coherence metrics need consecutive turns.
+
+On these dialogues, QFactScore has mean `0.9970`, median `0.9886`, standard deviation `0.1285`, interquartile range `0.9026–1.0967`, and range `0.7378–1.2668`. Domain means are similarly close: business `0.9831` (n=12), math `1.0124` (n=14), science `1.0229` (n=23), social science `0.9809` (n=40). Per-dialogue scores are saved in `results/metrics_dev/qfactscore_dev.csv`.
 
 | Per-dialogue score | Count |
 |---|---:|

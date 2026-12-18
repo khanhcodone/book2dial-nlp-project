@@ -15,4 +15,4 @@ The first evaluation run downloads `roberta-large` for BERTScore.
 
 | Method | Split | QA turns | Empty predictions | BLEU (0–100) | ROUGE-L F1 | BERTScore-F1 |
 |---|---|---:|---:|---:|---:|---:|
-| M0 (lead-1) | Dev | 534 | 0 | 0.30 | 0.1235 | 0.8545 |
+| M0 (lead-1) | Dev | 523 | 0 | 0.30 | 0.1232 | 0.8544 |
