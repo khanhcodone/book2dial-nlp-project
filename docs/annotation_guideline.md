@@ -80,8 +80,9 @@ Write down each case on which the annotators disagreed in the pilot, and the rul
 | 3 | The answer repeats an earlier answer and adds one small detail | Proposed, to confirm in the pilot: Informativeness is `1` if the detail is a new fact, and `0` if it is only a new wording. |
 
 ## 5. Procedure
-1. Pilot: 30 pairs (5 dialogues), scored independently by two people. Discuss the disagreements, then update
-   sections 3 and 4.
+1. Pilot: 30 pairs (5 dialogues), scored independently by two people. Mix in one or two dialogues of the paper's
+   released data (`generated_dataset/`). Shuffle them and do not tell the annotators which dialogues are whose.
+   Discuss the disagreements, then update sections 3 and 4.
 2. Two LLMs from different model families score every pair independently (`llm_labels`). Neither is from the family of
    the model that generated the dialogues.
 3. A person decides where the two LLMs disagree and checks at least 20% of the other pairs. The result goes to
@@ -92,6 +93,15 @@ Write down each case on which the annotators disagreed in the pilot, and the rul
 5. For each criterion, report Cohen's kappa, the share of pairs with the same label, and the number of pairs. Above
    0.6 is good, above 0.8 is very good. When almost every label is the same (for example Specificity), kappa can be
    low although the annotators agree, so always read both numbers. If kappa cannot be computed, write "n/a".
+
+### Comparing with the paper
+- Compare the group data with dialogues of the paper that **the same annotators** scored with this guideline.
+  Different people can be more or less strict, so scores from different annotators are not comparable.
+- Show the paper's human scores (Table 3) for reference only. They do not decide whether our data is good enough. The
+  Persona (High Info) row comes from 4 dialogues: one subsection from each of the 4 textbooks (Appendix F).
+- Report the number of dialogues and pairs behind every score.
+- Do not change a rule to get higher scores. Change a rule only when the pilot shows that it is unclear, and then score
+  the affected pairs again.
 
 ### Where the files go
 `<owner>` is the member whose data is scored, `<scorer>` is the person who scores it.
@@ -104,7 +114,7 @@ Write down each case on which the annotators disagreed in the pilot, and the rul
 | `data/group/<owner>/annotation_log.csv` | time spent, for the statistics in part 4.3 |
 
 - One line of a pilot or cross-check file is one dialogue: `{"id": ..., "annotator": ..., "date": ..., "labels": [...]}`.
-  `id` is the dialogue id in `dialogues.jsonl`, and `labels` has the same format as in section 2. Do not copy these
-  labels into `dialogues.jsonl`.
+  `id` is the dialogue id in `dialogues.jsonl` (for a dialogue of the paper, its `uid`), and `labels` has the same
+  format as in section 2. Do not copy these labels into `dialogues.jsonl`.
 - The log has one row per session, with the columns `date,annotator,step,n_pairs,minutes`. `step` is `pilot`,
   `check` (deciding and checking LLM labels) or `crosscheck`.
