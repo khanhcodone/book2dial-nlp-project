@@ -62,7 +62,10 @@ def collect_existing_corpus(
     textbook_dir: Path,
     generated_dir: Path,
     extra_book_dirs: list[Path] | None = None,
+    exclude_files: tuple[Path, ...] = (),
 ) -> tuple[set[str], list[set[tuple[str, ...]]]]:
+    """Read the reference contexts, skipping ``exclude_files`` (the file being deduplicated)."""
+    excluded = {path.resolve() for path in exclude_files}
     hashes: set[str] = set()
     shingle_sets: list[set[tuple[str, ...]]] = []
 
@@ -71,6 +74,8 @@ def collect_existing_corpus(
         if not bdir or not bdir.exists():
             continue
         for json_file in sorted(bdir.glob("*.json")):
+            if json_file.resolve() in excluded:
+                continue
             try:
                 for ctx in _extract_contexts_from_json_file(json_file):
                     h = text_hash(ctx)
@@ -79,8 +84,8 @@ def collect_existing_corpus(
                     sh = word_shingles(ctx, n=5)
                     if sh:
                         shingle_sets.append(sh)
-            except Exception:
-                continue
+            except (OSError, ValueError, AttributeError) as error:
+                raise ValueError(f"Cannot read reference file {json_file}: {error}") from error
 
     if generated_dir.exists():
         for jsonl_file in sorted(generated_dir.glob("*.jsonl")):
@@ -97,8 +102,8 @@ def collect_existing_corpus(
                         sh = word_shingles(str(ctx), n=5)
                         if sh:
                             shingle_sets.append(sh)
-            except Exception:
-                continue
+            except (OSError, ValueError, AttributeError) as error:
+                raise ValueError(f"Cannot read reference file {jsonl_file}: {error}") from error
 
     return hashes, shingle_sets
 
@@ -121,6 +126,8 @@ def deduplicate_sections(
         textbook_dir=textbook_dir,
         generated_dir=generated_dir,
         extra_book_dirs=extra_book_dirs or [Path("data/raw_books")],
+        # Never compare the book with itself or with its own output from an earlier run.
+        exclude_files=(input_json, output_json),
     )
 
     seen_batch_hashes: set[str] = set()
