@@ -8,7 +8,7 @@ same prompts (see ``persona_prompts.py``) and the same loop, plus
   * resume by ``section_index`` (not by counting lines);
   * output in the released dataset schema (title, history, qas, uid) plus context
     and traceability fields; incomplete dialogues go to ``<output>.failed.jsonl``;
-  * a row of in/out counts appended to ``results/pipeline_stats.csv``.
+  * a row of in/out counts appended to ``results/generation_stats.csv``.
 
 Examples (run from the repository root):
     python -m src.collect.generate_dialogs --input example_textbook_data/example.json \
@@ -288,7 +288,7 @@ def main(argv=None) -> int:
     p.add_argument("--limit", type=int, help="number of sections to process")
     p.add_argument("--cache-dir", default="cache/llm")
     p.add_argument("--log", default="results/llm_calls.csv", help="per-call CSV log")
-    p.add_argument("--stats-csv", default="results/pipeline_stats.csv")
+    p.add_argument("--stats-csv", default="results/generation_stats.csv")
     p.add_argument("--dump-prompts", metavar="DIR", help="write prompt templates and exit")
     p.add_argument("--check-prompts", action="store_true",
                    help="check prompts against the original scripts and exit")

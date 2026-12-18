@@ -11,8 +11,19 @@ Run scripts from the repository root, for example `python -m src.split`.
 | `convert_for_metrics.py` | convert dialogues to `{context, dialogue}` for `metrics/` | D (Long) |
 | `baselines/` | `lead_k.py`, `tfidf.py` (A) · `w2v_rf.py` (B) · `bilstm.py` (C) · `t5.py` (D) | A, B, C, D |
 | `llm/` | `client.py` (wrapper: base_url, temperature 0, cache, retry, cost log), `zero_shot.py` (B), `few_shot.py` (C) | C, B |
-| `collect/` | `crawl_openstax.py`, `parse.py`, `generate_dialogs.py`; dedup script | B, C |
+| `collect/` | `book_parser.py` + one adapter per book in `books/`, `dedup.py`, `generate_dialogs.py`, `finalize_group.py` | B, C |
 | `annotate/` | `llm_judge.py` (LLM labeling), `kappa.py` (agreement) | C |
+
+## Book parsing and dedup
+```bash
+python -m src.collect.book_parser --book is_business --input <book>.epub --output data/raw_books/is_business.json
+python -m src.collect.dedup --book is_business --input-json data/raw_books/is_business.json \
+    --output-json data/raw_books/is_business_dedup.json
+```
+The dedup output is the `--input` of `generate_dialogs`. For another book, add `src/collect/books/<book>.py` with a function
+`extract_chapters(epub_path)` that returns one dict per chapter: `title`, `introduction`, `summary`, `objectives`,
+`bold_terms`, `concepts` and `sections` (a list of `{title, text}`). Only EPUB input is supported.
+Before generating, check the chapter titles and that list items (`<li>`) are kept in the section text.
 
 ## LLM client and dialogue generation (done)
 Put `OPENROUTER_API_KEY` (and optionally `LLM_MODEL`) in a local `.env` (see `.env.example`), then:
@@ -33,7 +44,8 @@ Only valid outputs are cached: an empty output or one cut off by the token limit
 Student turns are checked before they are stored: a turn that starts with `Teacher:` / `Answer:` or contains no `?`
 is rejected (the paper's released data has 139 such turns). The generator then asks again at most 2 times, adding a
 numbered note to the end of the original prompt, so each retry has its own cache key and stays reproducible. The
-number of rejected turns is written to each record (`rejected_student_turns`) and to `results/pipeline_stats.csv`.
+number of rejected turns is written to each record (`rejected_student_turns`) and to `results/generation_stats.csv`
+(parsing and dedup counts go to `results/pipeline_stats.csv`, which has different columns).
 
 Add the group fields (`id` = `g03_<A|B|C|D>_0001`, `source`, `date`, empty `annotator` / `labels` / `llm_labels`):
 ```bash
