@@ -21,7 +21,14 @@ EXCLUDED_SECTION_TITLES = {
     "references",
     "learning objectives",
     "introduction",
+    "index",
+    "glossary",
+    "lab",
+    "labs",
+    "for the instructor",
 }
+# Real markup only: prose may contain "<" and ">" as plain characters.
+HTML_MARKUP = re.compile(r"</[a-zA-Z][a-zA-Z0-9]*\s*>|<(?:br|img)\b[^<>]*>")
 
 PIPELINE_STATS_FIELDS = [
     "timestamp",
@@ -48,10 +55,11 @@ def is_excluded_section_title(title: str) -> bool:
 
 
 def strip_forbidden_elements_from_html(html_text: str) -> str:
+    """Drop tables, figures and code, then return plain text."""
     soup = BeautifulSoup(html_text, "lxml")
     for tag in soup.find_all(["table", "img", "figure", "svg", "pre", "code"]):
         tag.decompose()
-    return str(soup)
+    return soup.get_text(" ")
 
 
 def scrub_leaked_chapter_text(context: str, introduction: str, summary: str) -> str:
@@ -186,7 +194,7 @@ def parse_epub_book(
                 continue
 
             raw_text = str(sec.get("text", "") or "")
-            if "<" in raw_text and ">" in raw_text:
+            if HTML_MARKUP.search(raw_text):
                 raw_text = strip_forbidden_elements_from_html(raw_text)
 
             cleaned_ctx = scrub_leaked_chapter_text(

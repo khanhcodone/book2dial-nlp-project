@@ -1,25 +1,30 @@
+"""Adapter for "Information Systems for Business and Beyond" (2019, Pressbooks EPUB)."""
 from __future__ import annotations
 
 import posixpath
 import re
+import warnings
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from typing import Any
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 
 from src.collect.openstax_parser import clean_text
 
 SKIP_TAGS = ("table", "img", "figure", "svg", "pre", "code", "script", "style")
 SKIP_SECTION_TITLES = {
-    "summary",
-    "key takeaways",
     "exercises",
     "study questions",
     "references",
     "learning objectives",
-    "introduction",
+    "index",
+    "glossary",
+    "lab",
+    "labs",
 }
+FOOTNOTE_MARK = re.compile(r"\s*\[\s*\d+\s*\]")
+MAX_BOLD_TERM_WORDS = 6
 
 
 def _strip_noise(root: Tag) -> None:
@@ -63,125 +68,133 @@ def _extract_heading_label(heading_tag: Tag) -> str:
     return re.sub(r"^\d+(\.\d+)*[\s:.-]+", "", txt).strip() or txt
 
 
-def _parse_single_chapter_html(html_bytes: bytes, fallback_title: str) -> dict[str, Any]:
-    soup = BeautifulSoup(html_bytes, "lxml")
-    body = soup.body or soup
-    _strip_noise(body)
+def _pop_chapter_title(body: Tag) -> str:
+    """Return the chapter title and remove its heading block (it also holds the bare number)."""
+    title_tag = body.find(class_="chapter-title")
+    if title_tag is None:
+        return ""
+    title = clean_text(title_tag.get_text(" ", strip=True))
+    (body.find(class_="chapter-title-wrap") or title_tag).decompose()
+    return title
 
-    headings = body.find_all(["h1", "h2", "h3"])
-    chapter_title = clean_text(headings[0].get_text(" ", strip=True)) if headings else fallback_title
 
+def _pop_objectives(body: Tag) -> list[str]:
+    """Return the items of the learning objectives box and remove the box from the body."""
     objectives: list[str] = []
+    for box in body.find_all(class_="textbox--learning-objectives"):
+        for item in box.find_all("li"):
+            txt = clean_text(item.get_text(" ", strip=True)).rstrip(";.")
+            txt = re.sub(r";\s*and$", "", txt).strip()
+            if txt:
+                objectives.append(txt)
+        box.decompose()
+    return objectives
+
+
+def _block_text(el: Tag) -> str:
+    """Return the text of a <p> or <li>, or "" when an enclosing <li> already provides it."""
+    if el.find_parent(["h1", "h2", "h3"]):
+        return ""
+    if el.name == "li" and el.find("p"):
+        return ""  # its <p> children are visited on their own
+    if any(not parent.find("p") for parent in el.find_parents("li")):
+        return ""  # nested item, already part of the outer item's text
+    return clean_text(FOOTNOTE_MARK.sub("", el.get_text(" ", strip=True)))
+
+
+def _bold_terms(el: Tag) -> list[str]:
+    """Return short bold phrases; numbering and full bold sentences are not terms."""
+    terms = []
+    for tag in el.find_all(["b", "strong"]):
+        term = clean_text(tag.get_text(" ", strip=True)).strip(" .,:;")
+        if re.search(r"[A-Za-z]{2}", term) and len(term.split()) <= MAX_BOLD_TERM_WORDS:
+            terms.append(term)
+    return terms
+
+
+def _parse_single_chapter_html(html_bytes: bytes) -> dict[str, Any] | None:
+    """Parse one chapter document; return None for front matter, part pages and the index."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+        soup = BeautifulSoup(html_bytes, "lxml")
+    body = soup.body or soup
+    chapter_title = _pop_chapter_title(body)
+    if not chapter_title:
+        return None
+    _strip_noise(body)
+    objectives = _pop_objectives(body)
+
     introduction_parts: list[str] = []
     summary_parts: list[str] = []
-    bold_terms: list[str] = []
-    seen_bold: set[str] = set()
-
-    for b_tag in body.find_all(["b", "strong"]):
-        term = clean_text(b_tag.get_text(" ", strip=True))
-        key = term.lower()
-        if 2 <= len(term) <= 100 and key not in seen_bold:
-            seen_bold.add(key)
-            bold_terms.append(term)
-
+    bold_terms: dict[str, str] = {}  # lower-case key -> first spelling, in reading order
     sections: list[dict[str, str]] = []
-    current_mode: str = "body"
-    current_sec_title: str | None = None
-    current_sec_paras: list[str] = []
+    mode = "section"
+    skip_level = 0
+    section_title = chapter_title  # text before the first heading, if any
+    section_parts: list[str] = []
 
     def flush_section() -> None:
-        nonlocal current_sec_title, current_sec_paras
-        if current_sec_title and current_sec_paras:
-            joined = "\n\n".join(current_sec_paras).strip()
-            if joined:
-                sections.append({"title": current_sec_title, "text": joined})
-        current_sec_title = None
-        current_sec_paras = []
+        if section_parts:
+            sections.append({"title": section_title, "text": "\n\n".join(section_parts)})
+            section_parts.clear()
 
-    for el in body.find_all(["h1", "h2", "h3", "p"], recursive=True):
+    for el in body.find_all(["h1", "h2", "h3", "p", "li"]):
         if el.name in ("h1", "h2", "h3"):
+            label = _extract_heading_label(el)
+            if not label:
+                continue
+            level = int(el.name[1])
+            if mode == "skip" and level > skip_level:
+                continue  # sub-heading inside a skipped part such as Exercises or Labs
             flush_section()
-            label = clean_text(el.get_text(" ", strip=True))
             norm_label = re.sub(r"[^a-z0-9\s]+", "", label.lower()).strip()
-            if "learning objective" in norm_label or norm_label == "objectives":
-                current_mode = "objectives"
-            elif "introduction" in norm_label:
-                current_mode = "introduction"
-            elif "summary" in norm_label or "key takeaway" in norm_label:
-                current_mode = "summary"
+            if norm_label == "introduction":
+                mode = "introduction"
+            elif norm_label in ("summary", "key takeaways"):
+                mode = "summary"
             elif norm_label in SKIP_SECTION_TITLES:
-                current_mode = "skip"
+                mode = "skip"
+                skip_level = level
             else:
-                current_mode = "section"
-                current_sec_title = _extract_heading_label(el)
-                current_sec_paras = []
-        elif el.name == "p":
-            if el.find_parent(["h1", "h2", "h3", "table", "figure", "pre", "code"]):
-                continue
-            txt = clean_text(el.get_text(" ", strip=True))
-            if not txt:
-                continue
-            if current_mode == "objectives":
-                objectives.append(txt)
-            elif current_mode == "introduction":
-                introduction_parts.append(txt)
-            elif current_mode == "summary":
-                summary_parts.append(txt)
-            elif current_mode == "section":
-                current_sec_paras.append(txt)
-            elif current_mode == "skip":
-                continue
-            else:
-                current_sec_title = current_sec_title or chapter_title
-                current_sec_paras.append(txt)
+                mode = "section"
+                section_title = label
+            continue
+
+        if mode == "skip":
+            continue
+        txt = _block_text(el)
+        if not txt:
+            continue
+        if mode == "introduction":
+            introduction_parts.append(txt)
+        elif mode == "summary":
+            summary_parts.append(txt)
+        else:
+            section_parts.append(txt)
+        for term in _bold_terms(el):
+            bold_terms.setdefault(term.lower(), term)
 
     flush_section()
-
-    if not sections:
-        fallback_paras = [
-            clean_text(p.get_text(" ", strip=True))
-            for p in body.find_all("p")
-            if not p.find_parent(list(SKIP_TAGS)) and clean_text(p.get_text(" ", strip=True))
-        ]
-        if fallback_paras:
-            sections.append({"title": chapter_title, "text": "\n\n".join(fallback_paras)})
 
     return {
         "title": chapter_title,
         "objectives": objectives,
-        "introduction": "\n\n".join(introduction_parts).strip(),
-        "summary": "\n\n".join(summary_parts).strip(),
-        "bold_terms": bold_terms,
+        "introduction": "\n\n".join(introduction_parts),
+        "summary": "\n\n".join(summary_parts),
+        "bold_terms": list(bold_terms.values()),
         "concepts": [],
         "sections": sections,
     }
 
 
 def extract_chapters(epub_path: Path) -> list[dict[str, Any]]:
-    """Extract chapter dicts from an EPUB where each chapter is its own document file."""
+    """Extract chapter dicts; every chapter of this book is its own document in the spine."""
     chapters: list[dict[str, Any]] = []
     with zipfile.ZipFile(epub_path, "r") as zf:
-        spine_docs = _resolve_spine_docs(zf)
-        if not spine_docs:
-            html_members = sorted(
-                name
-                for name in zf.namelist()
-                if name.lower().endswith((".xhtml", ".html", ".htm"))
-                and "toc" not in Path(name).stem.lower()
-                and "nav" not in Path(name).stem.lower()
-            )
-            spine_docs = [(m, Path(m).stem) for m in html_members]
-
-        for idx, (member_path, _) in enumerate(spine_docs, start=1):
-            stem_lower = Path(member_path).stem.lower()
-            if any(k in stem_lower for k in ("cover", "titlepage", "copyright", "contents", "toc", "nav")):
-                continue
-            try:
-                raw_bytes = zf.read(member_path)
-            except KeyError:
-                continue
-            chap = _parse_single_chapter_html(raw_bytes, fallback_title=f"Chapter {idx}")
-            if chap["sections"] or chap["introduction"] or chap["summary"]:
+        for member_path, _ in _resolve_spine_docs(zf):
+            chap = _parse_single_chapter_html(zf.read(member_path))
+            if chap is not None and chap["sections"]:
                 chapters.append(chap)
-
+    if not chapters:
+        raise ValueError(f"No chapter found in {epub_path}: this adapter expects class 'chapter-title'.")
     return chapters
