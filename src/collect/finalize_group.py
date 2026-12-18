@@ -8,8 +8,10 @@ filled by the annotation step.
 
 Example (run from the repository root):
     python -m src.collect.finalize_group --input data/group/raw/C_book_high.jsonl \
-        --output data/group/C.jsonl --member C --source-title "<book title>" \
-        --source-url "<book url>" --license "CC BY-NC 4.0"
+        --output data/group/C/dialogues.jsonl --member C --source-title "<book title>" \
+        --source-url "<book url>" --license "CC BY-NC 4.0" --ai-clause "<what the book says about AI use>"
+An existing output file is never overwritten. Add the next batch with ``--append --start <next number>``,
+then check the result with ``python -m src.collect.check_schema``.
 """
 from __future__ import annotations
 
@@ -73,15 +75,22 @@ def main(argv=None) -> int:
     p.add_argument("--source-title", required=True, help="book title")
     p.add_argument("--source-url", required=True, help="book home page")
     p.add_argument("--license", required=True, help='license as written in the book, e.g. "CC BY-NC 4.0"')
+    p.add_argument("--ai-clause", required=True,
+                   help='what the book says about AI use, e.g. "No AI restriction found (preface, license page)"')
+    p.add_argument("--append", action="store_true",
+                   help="add a new batch to an existing output file (set --start to the next id number)")
     args = p.parse_args(argv)
+    if args.output.exists() and not args.append:
+        p.error(f"{args.output} already exists and may contain labels; use --append or another file")
 
     with args.input.open(encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
-    source = {"title": args.source_title, "url": args.source_url, "license": args.license}
+    source = {"title": args.source_title, "url": args.source_url, "license": args.license,
+              "ai_clause": args.ai_clause}
     records = finalize(rows, args.member, source, args.start, date.today().isoformat())
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as f:
+    with args.output.open("a" if args.append else "w", encoding="utf-8") as f:
         for record in records:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     pairs = sum(len(r["qas"]) for r in records)
