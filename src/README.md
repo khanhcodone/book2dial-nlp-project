@@ -41,6 +41,12 @@ python -m src.collect.generate_dialogs --input example_textbook_data/example.jso
 # --reasoning off (default) | on | default : the model's thinking mode, recorded in the output
 python -m src.collect.generate_dialogs --check-prompts                 # prompts identical to Persona_models/
 python -m src.collect.generate_dialogs --dump-prompts prompts/persona_v1
+# persona_v1 (default) is the paper's prompt; persona_v2 adds the group's rules: short, on-topic questions and plain, grounded answers
+python -m src.collect.generate_dialogs --prompt-version persona_v2 --dump-prompts prompts/persona_v2
+# Group dialogues: everyone uses this prompt version, level and model (paid model, about 0.0025 USD per dialogue)
+python -m src.collect.generate_dialogs --input data/raw_books/<book>_dedup.json \
+    --output data/group/raw/<member>_<book>_high.jsonl --info high --prompt-version persona_v2 \
+    --model google/gemma-4-31b-it --limit 3
 ```
 In other scripts: `from src.llm import LLMClient; LLMClient(model=...).chat(prompt)` returns an `LLMResult`
 (text, tokens, cost, latency, cached, error). Calls use temperature 0, are cached in `cache/llm/` (git-ignored),

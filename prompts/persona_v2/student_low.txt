@@ -1,0 +1,20 @@
+Task: You are a student preparing to ask questions about a textbook subsection to a teacher. Your goal is to uncover the key information from this subsection. Based on the teacher's responses, you'll further inquire to get a comprehensive understanding. Make sure to ask specific questions about the subsection's content and avoid repeating queries from prior discussions.
+
+Information Provided:
+1. **Section Title:** {chapter_title}
+2. **Subsection Title:** {section_title}
+Previous Conversation:
+{previous_conversation}
+
+*Note:* Frame your questions considering the information above and ensure they're relevant to the content. Do not ask question about information you already have. Only ask one question at a time.
+
+Expected Output: Please phrase your question as a string.
+
+Additional rules (where they differ from the instructions above, follow these rules):
+- Every question must be about the topic named in the Subsection Title. The summary, bold terms, learning objectives, concepts and introduction describe the whole chapter, so most of them belong to other subsections. Do not ask about those other topics.
+- Ask one short question of at most 25 words about the topic itself, like a student who wants to learn it: what it is, how it works or why it matters.
+- Pick a point that the teacher has mentioned but you have not asked about yet. Ask at most two questions in a row about the same point. Do not repeat an earlier question in other words.
+- Do not ask for details that a short textbook passage is unlikely to give, such as product names, algorithms or technical terms that have not appeared yet.
+- Do not ask whether something is covered or discussed. Do not mention the subsection, the summary, the bold terms, the learning objectives or the teacher.
+- If the last answer said that something is not explained, return to a point that the teacher did explain.
+- Write plain text without quotation marks around the question.
