@@ -11,8 +11,14 @@ Run scripts from the repository root, for example `python -m src.split`.
 | `convert_for_metrics.py` | convert dialogues to `{context, dialogue}` for `metrics/` | D (Long) |
 | `baselines/` | `lead_k.py`, `tfidf.py` (A) · `w2v_rf.py` (B) · `bilstm.py` (C) · `t5.py` (D) | A, B, C, D |
 | `llm/` | `client.py` (wrapper: base_url, temperature 0, cache, retry, cost log), `zero_shot.py` (B), `few_shot.py` (C) | C, B |
-| `collect/` | `book_parser.py` + one adapter per book in `books/`, `dedup.py`, `generate_dialogs.py`, `finalize_group.py` | B, C |
+| `collect/` | `book_parser.py` + one adapter per book in `books/`, `dedup.py`, `generate_dialogs.py`, `finalize_group.py`, `check_schema.py` | B, C |
 | `annotate/` | `llm_judge.py` (LLM labeling), `kappa.py` (agreement) | C |
+
+## Adding a method (M1-M4)
+Work on a branch named `feat/<topic>-<A|B|C|D>` and open a pull request into `main`.
+1. Copy `src/baselines/_template.py` to `src/baselines/<method>.py`, then replace `fit` and `predict`.
+2. Run it on dev and score it with `src.evaluate` (commands in the template docstring).
+3. Fill in your row in `results/results_table.md`. Do not edit the rows of other members.
 
 ## Book parsing and dedup
 ```bash
@@ -49,9 +55,13 @@ number of rejected turns is written to each record (`rejected_student_turns`) an
 
 Add the group fields (`id` = `g03_<A|B|C|D>_0001`, `source`, `date`, empty `annotator` / `labels` / `llm_labels`):
 ```bash
-python -m src.collect.finalize_group --input data/group/raw/<file>.jsonl --output data/group/<member>.jsonl \
-    --member C --source-title "<book title>" --source-url "<book url>" --license "<license>"
+python -m src.collect.finalize_group --input data/group/raw/<file>.jsonl --output data/group/C/dialogues.jsonl \
+    --member C --source-title "<book title>" --source-url "<book url>" --license "<license>" \
+    --ai-clause "<what the book says about AI use>"
+python -m src.collect.check_schema data/group/C/dialogues.jsonl
 ```
+An existing output file is not overwritten, because it may contain labels. To add the next batch, pass
+`--append --start <next id number>`.
 
 Rules: every script takes input and output paths as arguments, uses seed 42, and never contains a key.
 See `.claude/rules/project-rules.md`.
