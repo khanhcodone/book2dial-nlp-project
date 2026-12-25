@@ -1,7 +1,8 @@
 """Generate student-teacher dialogues from textbook subsections (Persona method).
 
 Group rewrite of ``Persona_models/Persona_{high,medium,low}_info_final.py``:
-same prompts (see ``persona_prompts.py``) and the same loop, plus
+same prompts by default (``--prompt-version persona_v2`` adds the group's rules, see
+``persona_prompts.py``) and the same loop, plus
   * any OpenAI-compatible API through ``src.llm.LLMClient`` (OpenRouter by default),
     temperature 0, cache, at most 3 retries, cost / time log;
   * input, output, model and info level as command-line arguments;
@@ -28,7 +29,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.collect.persona_prompts import (
-    INFO_LEVELS, PROMPT_VERSION, format_history, section_fields, student_prompt, teacher_prompt,
+    DEFAULT_PROMPT_VERSION, INFO_LEVELS, PROMPT_VERSIONS, format_history, section_fields,
+    student_prompt, teacher_prompt,
 )
 
 # "off" by default: the paper used GPT-3.5, which has no thinking mode.
@@ -47,6 +49,7 @@ RETRY_NOTE = ("\n\nNote (retry {attempt}): your previous output was not a questi
 STUDENT_LABEL = re.compile(r"^(?:student|question)\s*:\s*", re.IGNORECASE)
 WRONG_ROLE_LABEL = re.compile(r"^(?:teacher|answer)\s*:", re.IGNORECASE)
 QUOTE_CHARS = "\"'“”‘’"
+DOUBLE_QUOTES = "\"“”"
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -72,6 +75,19 @@ def clean_question(text: str | None) -> str:
     return text
 
 
+def clean_answer(text: str) -> str:
+    """Strip whitespace and one pair of double quotes that wraps the whole answer."""
+    text = text.strip()
+    if len(text) < 2 or text[0] not in DOUBLE_QUOTES or text[-1] not in DOUBLE_QUOTES:
+        return text
+    inner = text[1:-1]
+    first = next((i for i, char in enumerate(inner) if char in DOUBLE_QUOTES), None)
+    # An inner quote right after a word closes the first one: '"A" differs from "B"'.
+    if first is not None and first > 0 and not inner[first - 1].isspace() and inner[first - 1] not in "([":
+        return text
+    return inner.strip()
+
+
 def is_valid_question(text: str) -> bool:
     """A student turn must be a question, not a teacher answer.
 
@@ -81,14 +97,15 @@ def is_valid_question(text: str) -> bool:
     return bool(text) and not WRONG_ROLE_LABEL.match(text) and "?" in text
 
 
-def ask_student(client, fields: dict, history: str, info_level: str) -> tuple[str | None, dict | None, int]:
+def ask_student(client, fields: dict, history: str, info_level: str,
+                version: str) -> tuple[str | None, dict | None, int]:
     """Ask for one student question and retry when the output is not a question.
 
     Each retry appends a numbered note, so the prompt (and its cache key) differs and
     the retry is still reproducible at temperature 0. The original prompt is unchanged.
     Returns (question or None, error or None, number of rejected outputs).
     """
-    prompt = student_prompt(fields, history, info_level)
+    prompt = student_prompt(fields, history, info_level, version)
     rejected = 0
     last_output = None
     for attempt in range(MAX_QUESTION_RETRIES + 1):
@@ -104,7 +121,8 @@ def ask_student(client, fields: dict, history: str, info_level: str) -> tuple[st
                   "last_output": (last_output or "")[:300]}, rejected
 
 
-def generate_dialog(client, section: dict, info_level: str, turns: int) -> tuple[list, list, int]:
+def generate_dialog(client, section: dict, info_level: str, turns: int,
+                    version: str = DEFAULT_PROMPT_VERSION) -> tuple[list, list, int]:
     """Run the student/teacher loop for one subsection.
 
     Returns (pairs, errors, number of rejected student outputs).
@@ -114,21 +132,21 @@ def generate_dialog(client, section: dict, info_level: str, turns: int) -> tuple
     rejected = 0
     for turn in range(turns // 2):
         history = format_history(pairs)
-        question, error, n_rejected = ask_student(client, fields, history, info_level)
+        question, error, n_rejected = ask_student(client, fields, history, info_level, version)
         rejected += n_rejected
         if error is not None:
             return pairs, [{"turn": turn, "role": "student", **error}], rejected
-        a = client.chat(teacher_prompt(fields, history, question))
+        a = client.chat(teacher_prompt(fields, history, question, version))
         if not a.ok:
             return pairs, [{"turn": turn, "role": "teacher",
                             "error": a.error or "invalid output (empty or cut off)"}], rejected
-        pairs.append((question, a.text))
+        pairs.append((question, clean_answer(a.text)))
     return pairs, [], rejected
 
 
 def build_record(section, idx, pairs, errors, rejected, args, client) -> dict:
     history = [text for pair in pairs for text in pair]
-    uid_seed = f"{Path(args.input).name}|{idx}|{args.info}|{client.model}|{PROMPT_VERSION}"
+    uid_seed = f"{Path(args.input).name}|{idx}|{args.info}|{client.model}|{args.prompt_version}"
     return {
         "title": section["title"],
         "context": section["paragraphs"][0]["context"],
@@ -144,7 +162,7 @@ def build_record(section, idx, pairs, errors, rejected, args, client) -> dict:
             "api_host": client.host,
             "temperature": 0.0,
             "reasoning": args.reasoning,
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": args.prompt_version,
             "date": datetime.now(timezone.utc).date().isoformat(),
         },
         "rejected_student_turns": rejected,
@@ -184,6 +202,7 @@ def run(args) -> int:
                        cache_dir=args.cache_dir, log_path=args.log,
                        reasoning=REASONING_CHOICES[args.reasoning])
     print(f"model={client.model} host={client.host} info={args.info} reasoning={args.reasoning} "
+          f"prompts={args.prompt_version} "
           f"sections {args.start}..{end - 1} ({len(indices)}), already done: "
           f"{len(done & set(indices))}")
 
@@ -193,7 +212,8 @@ def run(args) -> int:
         if idx in done:
             n_skipped += 1
             continue
-        pairs, errors, rejected = generate_dialog(client, data[idx], args.info, args.turns)
+        pairs, errors, rejected = generate_dialog(client, data[idx], args.info, args.turns,
+                                                  args.prompt_version)
         n_rejected += rejected
         record = build_record(data[idx], idx, pairs, errors, rejected, args, client)
         if errors:
@@ -235,20 +255,20 @@ PLACEHOLDER_SECTION = {
 }
 
 
-def dump_prompts(out_dir: Path) -> None:
+def dump_prompts(out_dir: Path, version: str) -> None:
     """Write the prompt templates as text files (for the report appendix)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     f = section_fields(PLACEHOLDER_SECTION)
     for level in INFO_LEVELS:
         (out_dir / f"student_{level}.txt").write_text(
-            student_prompt(f, "{previous_conversation}", level) + "\n", encoding="utf-8")
+            student_prompt(f, "{previous_conversation}", level, version) + "\n", encoding="utf-8")
     (out_dir / "teacher.txt").write_text(
-        teacher_prompt(f, "{previous_conversation}", "{question}") + "\n", encoding="utf-8")
+        teacher_prompt(f, "{previous_conversation}", "{question}", version) + "\n", encoding="utf-8")
     print(f"wrote {len(INFO_LEVELS) + 1} prompt files to {out_dir}")
 
 
 def check_prompts(input_path: str) -> int:
-    """Compare our prompts with the original Persona functions on real sections."""
+    """Compare our v1 prompts with the original Persona functions on real sections."""
     import importlib.util
     import os
 
@@ -278,6 +298,8 @@ def main(argv=None) -> int:
                    help="textbook JSON in the example_textbook_data format")
     p.add_argument("--output", help="output JSONL (one dialogue per line)")
     p.add_argument("--info", choices=INFO_LEVELS, default="high", help="student info level")
+    p.add_argument("--prompt-version", choices=PROMPT_VERSIONS, default=DEFAULT_PROMPT_VERSION,
+                   help="persona_v1 = the paper's prompts (default), persona_v2 = v1 plus the group's rules")
     p.add_argument("--model", help="model id (default: $LLM_MODEL)")
     p.add_argument("--base-url", help="API base URL (default: $LLM_BASE_URL or OpenRouter)")
     p.add_argument("--reasoning", choices=REASONING_CHOICES, default="off",
@@ -295,7 +317,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
 
     if args.dump_prompts:
-        dump_prompts(Path(args.dump_prompts))
+        dump_prompts(Path(args.dump_prompts), args.prompt_version)
         return 0
     if args.check_prompts:
         return check_prompts(args.input)
