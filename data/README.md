@@ -4,7 +4,7 @@
 |---|---|---|
 | `splits/` | `train.jsonl`, `dev.jsonl`, `test.jsonl` (split by dialogue, seed 42) | yes |
 | `group/<A\|B\|C\|D>/dialogues.jsonl` | the group dataset, at least 250 QA pairs per member | yes |
-| `group/<A\|B\|C\|D>/` other files | pilot and cross-check labels, time log (`docs/annotation_guideline.md`, section 5) | yes |
+| `group/<A\|B\|C\|D>/` other files | filled review sheet and its report, pilot and cross-check labels, time log (`docs/annotation_guideline.md`, section 5) | yes |
 | `group/example.jsonl` | one hand-written line that shows every field; not part of the dataset | yes |
 | `group/raw/` | raw generator output and trials | no (git-ignored) |
 | `raw_openstax/` | raw pages downloaded from OpenStax | no (git-ignored, fetch again with the crawler) |

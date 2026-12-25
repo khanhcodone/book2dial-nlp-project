@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -115,9 +116,13 @@ class LLMClient:
         log_path: str | Path | None = None,
         timeout: float = 120.0,
         reasoning: bool | None = None,
+        provider: str | None = None,
     ) -> None:
         """``reasoning``: True/False turns the model's thinking mode on/off
-        (OpenRouter ``reasoning.enabled``); None keeps the provider default."""
+        (OpenRouter ``reasoning.enabled``); None keeps the provider default.
+        ``provider``: OpenRouter provider slug (e.g. ``deepinfra/fp8``). It is the only one
+        used, so all calls run on the same host and quantization; None lets OpenRouter choose.
+        One client can be shared by several threads."""
         load_dotenv()
         self.base_url = base_url or os.environ.get("LLM_BASE_URL") or DEFAULT_BASE_URL
         self.model = model or os.environ.get("LLM_MODEL")
@@ -134,10 +139,14 @@ class LLMClient:
         self.reasoning = reasoning
         if reasoning is not None and not self.is_openrouter:
             raise ValueError("reasoning on/off is only implemented for OpenRouter; use None.")
+        self.provider = provider
+        if provider is not None and not self.is_openrouter:
+            raise ValueError("provider is only available on OpenRouter; use None.")
         # max_retries=0: retries are handled here so that they stay bounded and logged.
         self._client = OpenAI(api_key=key, base_url=self.base_url, timeout=timeout, max_retries=0)
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.log_path = Path(log_path) if log_path else None
+        self._record_lock = threading.Lock()
         self._stats = {"calls": 0, "cached": 0, "errors": 0, "invalid": 0,
                        "prompt_tokens": 0, "completion_tokens": 0,
                        "cost_usd": 0.0, "api_seconds": 0.0, "wait_seconds": 0.0}
@@ -145,12 +154,13 @@ class LLMClient:
     # ------------------------------------------------------------------ cache
     @staticmethod
     def make_key(model: str, messages: list[dict], temperature: float,
-                 max_tokens: int | None, reasoning: bool | None = None) -> str:
-        payload = json.dumps(
-            {"model": model, "messages": messages, "temperature": temperature,
-             "max_tokens": max_tokens, "reasoning": reasoning},
-            sort_keys=True, ensure_ascii=False,
-        )
+                 max_tokens: int | None, reasoning: bool | None = None,
+                 provider: str | None = None) -> str:
+        request = {"model": model, "messages": messages, "temperature": temperature,
+                   "max_tokens": max_tokens, "reasoning": reasoning}
+        if provider is not None:  # left out when unset, so older cache files stay valid
+            request["provider"] = provider
+        payload = json.dumps(request, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def _cache_file(self, model: str, key: str) -> Path | None:
@@ -171,7 +181,7 @@ class LLMClient:
         """Send one chat request. ``prompt`` is a user string or a message list."""
         model = model or self.model
         messages = [{"role": "user", "content": prompt}] if isinstance(prompt, str) else prompt
-        key = self.make_key(model, messages, temperature, max_tokens, self.reasoning)
+        key = self.make_key(model, messages, temperature, max_tokens, self.reasoning, self.provider)
         cache_file = self._cache_file(model, key)
 
         if cache_file is not None and cache_file.exists():
@@ -189,7 +199,8 @@ class LLMClient:
                 "base_url_host": self.host,
                 "request": {"model": model, "messages": messages,
                             "temperature": temperature, "max_tokens": max_tokens,
-                            "seed": seed, "reasoning": self.reasoning},
+                            "seed": seed, "reasoning": self.reasoning,
+                            "provider": self.provider},
                 "result": {k: v for k, v in asdict(result).items() if k != "cached"},
             }
             cache_file.write_text(json.dumps(entry, ensure_ascii=False, indent=1),
@@ -208,6 +219,8 @@ class LLMClient:
             extra: dict[str, Any] = {"usage": {"include": True}}  # returns cost in USD
             if self.reasoning is not None:
                 extra["reasoning"] = {"enabled": self.reasoning}
+            if self.provider is not None:
+                extra["provider"] = {"order": [self.provider], "allow_fallbacks": False}
             kwargs["extra_body"] = extra
 
         error = None
@@ -276,11 +289,16 @@ class LLMClient:
             latency_s=round(latency, 3),
             attempts=attempt,
             invalid=invalid,
-            raw={"id": raw.get("id"), "finish_reason": finish_reason},
+            raw={"id": raw.get("id"), "finish_reason": finish_reason,
+                 "provider": raw.get("provider")},
         )
 
     # --------------------------------------------------------------- logging
     def _record(self, result: LLMResult) -> None:
+        with self._record_lock:  # totals and the CSV log are shared by all threads
+            self._record_unlocked(result)
+
+    def _record_unlocked(self, result: LLMResult) -> None:
         s = self._stats
         s["calls"] += 1
         s["cached"] += int(result.cached)

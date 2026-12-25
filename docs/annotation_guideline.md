@@ -133,6 +133,8 @@ Write down each case on which the annotators disagreed in the pilot, and the rul
 | File | Content |
 |---|---|
 | `data/group/<owner>/dialogues.jsonl` | the final labels, in `labels` and `annotator` |
+| `data/group/<owner>/review_sheet.csv` | the scores of the person who decided and checked the LLM labels |
+| `data/group/<owner>/review_report.csv` | agreement of the two LLMs and the result of the 20% check |
 | `data/group/<owner>/pilot_by_<scorer>.jsonl` | pilot labels of one person |
 | `data/group/<owner>/crosscheck_by_<scorer>.jsonl` | cross-check labels of one person |
 | `data/group/<owner>/annotation_log.csv` | time spent, for the statistics in part 4.3 |

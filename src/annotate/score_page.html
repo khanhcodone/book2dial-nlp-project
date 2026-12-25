@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scoring sheet</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f3; --panel: #ffffff; --ink: #1a211e; --muted: #57635e; --line: #d3dad6;
+  --accent: #0a5f4e; --on-accent: #ffffff; --soft: #dff0ea;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111513; --panel: #1a201d; --ink: #e6ece9; --muted: #9ba8a2; --line: #36413c;
+    --accent: #66cfb4; --on-accent: #0c1f1a; --soft: #1d3a32;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, "Segoe UI", sans-serif;
+}
+h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; }
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.muted { color: var(--muted); }
+
+header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 20px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; }
+.bar .space { flex: 1; }
+#progress { font-weight: 600; font-variant-numeric: tabular-nums; }
+#dialogues { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+#dialogues button { width: 27px; height: 24px; padding: 0; font-size: 12px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+#dialogues .started { border-color: var(--accent); }
+#dialogues .done { background: var(--soft); border-color: var(--soft); color: var(--ink); }
+#dialogues [aria-current] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+#message { font-size: 14px; margin-top: 6px; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
+main > section { overflow: auto; padding: 18px 24px 28px; }
+#context { border-right: 1px solid var(--line); background: var(--panel); }
+main h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+#text p { max-width: 70ch; margin-bottom: 12px; padding-left: 12px; border-left: 3px solid transparent; }
+#text.look p { border-left-color: var(--accent); }
+
+.turn { max-width: 760px; padding: 10px 14px; border: 1px solid transparent; border-radius: 8px; margin-bottom: 8px; scroll-margin: 12px; }
+.turn.scored { background: var(--panel); border-color: var(--line); }
+.turn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.turn h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
+.turn p { padding: 1px 6px; margin: 0 -6px; border-radius: 4px; }
+.turn p.look { background: var(--soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { font-size: 13px; padding: 2px 4px 2px 10px; border-radius: 6px; }
+.chip b { display: inline-block; min-width: 22px; margin-left: 6px; text-align: center; border-radius: 4px; background: var(--bg); }
+.chip.filled b { background: var(--soft); }
+.chip[aria-current] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
+.chip:disabled { cursor: default; color: var(--muted); border-style: dashed; }
+.note { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.note input { flex: 1; min-width: 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+
+footer { background: var(--panel); border-top: 1px solid var(--line); padding: 12px 24px 8px; }
+#ask { display: grid; grid-template-columns: minmax(200px, 3fr) minmax(0, 5fr) minmax(0, 5fr); gap: 14px; min-height: 92px; }
+#ask h2 { font-size: 19px; line-height: 1.3; }
+#ask p { font-size: 14px; line-height: 1.45; }
+.choice { display: flex; align-items: center; gap: 14px; padding: 8px 16px; text-align: left; font-size: 14px; line-height: 1.4; }
+.choice b { font-size: 28px; line-height: 1; }
+.choice[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+#finished { display: flex; align-items: center; gap: 16px; min-height: 92px; }
+#finished p { font-size: 18px; font-weight: 600; }
+#keys { font-size: 12px; margin-top: 8px; }
+
+dialog { width: min(920px, 92vw); max-height: 86vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 20px 26px 26px; }
+dialog::backdrop { background: rgb(0 0 0 / 45%); }
+dialog .bar { margin-bottom: 12px; }
+dialog h2 { font-size: 18px; }
+dialog h3 { font-size: 15px; margin: 20px 0 6px; }
+dialog table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.45; }
+dialog th, dialog td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
+#more { white-space: pre-wrap; font-size: 14px; margin-top: 18px; }
+
+@media (max-width: 900px) {
+  body { height: auto; min-height: 100vh; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  #context { border-right: 0; border-bottom: 1px solid var(--line); max-height: 45vh; }
+  footer { position: sticky; bottom: 0; padding: 10px 16px; }
+  #ask { grid-template-columns: 1fr 1fr; }
+  #ask > div { grid-column: 1 / -1; }
+  #keys { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span id="progress"></span>
+    <span id="time" class="muted"></span>
+    <span id="saved" class="muted"></span>
+    <span class="space"></span>
+    <button id="open-rules">Rules</button>
+    <button id="load">Load CSV</button>
+    <input id="file" type="file" accept=".csv,text/csv" hidden>
+    <button id="download">Download CSV</button>
+  </div>
+  <nav id="dialogues" aria-label="Dialogues"></nav>
+  <p id="message" role="status" hidden></p>
+</header>
+<main>
+  <section id="context" tabindex="-1"><h2>Textbook section</h2><div id="text"></div></section>
+  <section id="dialogue" tabindex="-1"><h2 id="name"></h2><div id="turns"></div></section>
+</main>
+<footer>
+  <div id="ask">
+    <div><p id="where" class="muted"></p><h2 id="criterion"></h2><p id="meaning"></p></div>
+    <button id="one" class="choice"><b>1</b><span></span></button>
+    <button id="zero" class="choice"><b>0</b><span></span></button>
+  </div>
+  <div id="finished" hidden><p id="finished-text"></p><button id="continue" class="primary"></button></div>
+  <p id="keys" class="muted">Keys: 1 or 0 to score, Backspace to undo, up and down to move between scores, left and right to change the dialogue. Scores are saved in this browser. Download the CSV when you finish.</p>
+</footer>
+<dialog id="rules" aria-labelledby="rules-title">
+  <div class="bar"><h2 id="rules-title">Rules of the annotation guideline</h2><span class="space"></span><button id="close-rules">Close</button></div>
+  <table id="criteria"><tr><th>Criterion</th><th>Give 1 when</th><th>Give 0 when</th></tr></table>
+  <p id="more"></p>
+  <h3>Hard cases</h3>
+  <table id="cases"><tr><th>#</th><th>Case</th><th>Rule</th></tr></table>
+</dialog>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const NOT_EXPLAINED_IS_0 = ["answer_relevance", "informativeness", "groundedness", "factual_consistency"];
+const IDLE_MS = 3 * 60 * 1000; // time without any activity is not counted
+const $ = id => document.getElementById(id);
+function make(tag, className = "", text = "") {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+// ---------------------------------------------------------------- state
+const keyOf = row => `${row.id}|${row.pair}`;
+const dialogues = DATA.dialogues.map(dialogue => ({ ...dialogue, rows: DATA.rows.filter(row => row.id === dialogue.id) }));
+const turnOf = new Map(dialogues.flatMap(d => d.rows.map(row => [keyOf(row), d.turns[row.pair - 1]])));
+let state = { scores: {}, notes: {}, seconds: 0, current: 0 };
+for (const row of DATA.rows) { // scores that were already in the CSV
+  state.scores[keyOf(row)] = {};
+  for (const [name, value] of Object.entries(row.cells)) if (value === "0" || value === "1") state.scores[keyOf(row)][name] = Number(value);
+  if (row.note) state.notes[keyOf(row)] = row.note;
+}
+let active = null; // the score that the footer asks for: { row, criterion }
+const undoList = [];
+
+function restore() {
+  try {
+    const text = localStorage.getItem(DATA.key);
+    if (text) state = { ...state, ...JSON.parse(text) };
+  } catch { say("This browser cannot save your work. Download the CSV before you close the page."); }
+}
+function save() {
+  try {
+    localStorage.setItem(DATA.key, JSON.stringify(state));
+    $("saved").textContent = `Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  } catch { say("This browser cannot save your work. Download the CSV before you close the page."); }
+}
+function say(text) { $("message").textContent = text; $("message").hidden = !text; }
+
+/** Why a score is always 0 under the guideline, or "" when a person decides it. */
+function fixedReason(row, name) {
+  if (turnOf.get(keyOf(row)).unanswered && NOT_EXPLAINED_IS_0.includes(name)) return "the answer only says that it is not explained (hard case 1)";
+  if (name === "factual_consistency" && state.scores[keyOf(row)]?.answerability === 0) return "Answerability is 0";
+  return "";
+}
+const scoreOf = (row, name) => fixedReason(row, name) ? 0 : state.scores[keyOf(row)]?.[name];
+const cellsOf = dialogue => dialogue.rows.flatMap(row => DATA.criteria.filter(c => row.cells[c.name] !== "-").map(criterion => ({ row, criterion })));
+const isEmpty = cell => scoreOf(cell.row, cell.criterion.name) === undefined;
+const isOpen = cell => !fixedReason(cell.row, cell.criterion.name);
+const same = (a, b) => a && b && a.row === b.row && a.criterion === b.criterion;
+const allCells = dialogues.flatMap(cellsOf);
+
+// ---------------------------------------------------------------- page
+function paragraphs(text) { // the data has one long paragraph; the words stay the same
+  const parts = [""];
+  for (const sentence of text.split(/(?<=[.?!]["”’)]?)\s+(?=[A-Z“"(])/)) {
+    if (parts.at(-1).split(" ").length > 55) parts.push("");
+    parts[parts.length - 1] += (parts.at(-1) ? " " : "") + sentence;
+  }
+  return parts;
+}
+
+function showDialogue(index, cell) {
+  state.current = index;
+  const dialogue = dialogues[index], cells = cellsOf(dialogue);
+  $("name").textContent = `Dialogue ${index + 1} of ${dialogues.length} (${dialogue.id})`;
+  $("text").replaceChildren(...paragraphs(dialogue.context).map(text => make("p", "", text)));
+  $("turns").replaceChildren(...dialogue.turns.map((turn, position) => {
+    const row = dialogue.rows.find(r => r.pair === position + 1);
+    const box = make("article", row ? "turn scored" : "turn");
+    box.append(make("h3", "", `Pair ${position + 1}${row ? "" : ", nothing to score"}`));
+    for (const [who, text] of [["Student", turn.question], ["Teacher", turn.answer]]) {
+      const line = make("p", who.toLowerCase());
+      line.append(make("strong", "", `${who}: `), text);
+      box.append(line);
+    }
+    if (row) {
+      const chips = make("div", "chips");
+      for (const { criterion } of cells.filter(c => c.row === row)) {
+        const chip = make("button", "chip", criterion.label);
+        chip.dataset.name = criterion.name;
+        chip.append(make("b"));
+        chip.onclick = () => { active = { row, criterion }; refresh(); };
+        chips.append(chip);
+      }
+      const note = make("label", "note", "Note"), input = make("input");
+      input.value = state.notes[keyOf(row)] ?? "";
+      input.placeholder = "optional, for a pair that was hard to decide";
+      input.oninput = () => { state.notes[keyOf(row)] = input.value; save(); };
+      input.onkeydown = event => { if (event.key === "Enter") input.blur(); };
+      note.append(input);
+      box.append(chips, note);
+    }
+    return box;
+  }));
+  $("context").scrollTop = $("dialogue").scrollTop = 0;
+  active = cell ?? cells.find(isEmpty) ?? null;
+  refresh();
+}
+
+function refresh() {
+  const dialogue = dialogues[state.current], left = allCells.filter(isEmpty).length, name = active?.criterion.name;
+  $("progress").textContent = `${allCells.length - left} of ${allCells.length} scores`;
+  [...$("dialogues").children].forEach((button, index) => {
+    const cells = cellsOf(dialogues[index]), empty = cells.filter(isEmpty).length;
+    const begun = cells.some(cell => isOpen(cell) && !isEmpty(cell));
+    button.className = empty === 0 ? "done" : begun ? "started" : "";
+    button.ariaLabel = `Dialogue ${index + 1}, ${cells.length - empty} of ${cells.length} scores`;
+    button.ariaCurrent = index === state.current ? "true" : null;
+  });
+  // Mark the text that decides the active score.
+  $("text").classList.toggle("look", ["groundedness", "factual_consistency", "answerability"].includes(name));
+  [...$("turns").children].forEach((box, position) => {
+    const row = dialogue.rows.find(r => r.pair === position + 1), pair = active?.row.pair, number = position + 1;
+    box.classList.toggle("active", Boolean(active) && number === pair);
+    box.querySelector(".teacher").classList.toggle("look",
+      (name === "coherence" && number === pair - 1) || (name === "informativeness" && number < pair));
+    for (const chip of box.querySelectorAll(".chip")) {
+      const value = scoreOf(row, chip.dataset.name), reason = fixedReason(row, chip.dataset.name);
+      chip.querySelector("b").textContent = value ?? "";
+      chip.classList.toggle("filled", value !== undefined);
+      chip.disabled = Boolean(reason);
+      chip.title = reason && `Always 0, because ${reason}`;
+      chip.ariaCurrent = number === pair && chip.dataset.name === name ? "true" : null;
+    }
+  });
+  $("ask").hidden = !active;
+  $("finished").hidden = Boolean(active);
+  if (active) {
+    const { row, criterion } = active, value = scoreOf(row, name);
+    $("where").textContent = `Pair ${row.pair}`;
+    $("criterion").textContent = criterion.label;
+    $("meaning").textContent = criterion.meaning;
+    for (const [id, text, number] of [["one", criterion.one, 1], ["zero", criterion.zero, 0]]) {
+      $(id).querySelector("span").textContent = text;
+      $(id).setAttribute("aria-pressed", String(value === number));
+    }
+    $("turns").children[row.pair - 1].scrollIntoView({ block: "nearest" });
+  } else {
+    $("finished-text").textContent = left ? "This dialogue is done." : `All ${allCells.length} scores are filled in.`;
+    $("continue").textContent = left ? "Next dialogue" : "Download CSV";
+    $("continue").focus();
+  }
+}
+
+function choose(value) {
+  if (!active) return;
+  const { row, criterion } = active, scores = state.scores[keyOf(row)] ??= {};
+  undoList.push({ index: state.current, cell: active, before: scores[criterion.name] });
+  scores[criterion.name] = value;
+  save();
+  const cells = cellsOf(dialogues[state.current]), at = cells.findIndex(cell => same(cell, active));
+  active = [...cells.slice(at + 1), ...cells.slice(0, at)].find(isEmpty) ?? null;
+  refresh();
+}
+function undo() {
+  const last = undoList.pop();
+  if (!last) return;
+  const scores = state.scores[keyOf(last.cell.row)];
+  if (last.before === undefined) delete scores[last.cell.criterion.name]; else scores[last.cell.criterion.name] = last.before;
+  save();
+  if (last.index === state.current) { active = last.cell; refresh(); } else showDialogue(last.index, last.cell);
+}
+function move(step) {
+  const cells = cellsOf(dialogues[state.current]).filter(isOpen);
+  if (!cells.length) return;
+  const at = active ? cells.findIndex(cell => same(cell, active)) : (step > 0 ? -1 : cells.length);
+  active = cells[Math.min(Math.max(at + step, 0), cells.length - 1)];
+  refresh();
+}
+function turnPage(step) {
+  const index = state.current + step;
+  if (index >= 0 && index < dialogues.length) { showDialogue(index); save(); }
+}
+function next() {
+  if (!allCells.some(isEmpty)) return download();
+  const order = dialogues.map((_, i) => (state.current + 1 + i) % dialogues.length);
+  showDialogue(order.find(index => cellsOf(dialogues[index]).some(isEmpty)));
+  save();
+}
+
+// ---------------------------------------------------------------- CSV
+function toCsv() {
+  const quote = value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+  const names = DATA.header.slice(3, -1);
+  const lines = DATA.rows.map(row => [row.id, String(row.pair), turnOf.get(keyOf(row)).question,
+    ...names.map(name => row.cells[name] === "-" ? "-" : String(scoreOf(row, name) ?? "")), state.notes[keyOf(row)] ?? ""]);
+  return "\ufeff" + [DATA.header, ...lines].map(line => line.map(quote).join(",") + "\r\n").join("");
+}
+function parseCsv(text) {
+  text = text.replace(/^\ufeff/, "");
+  const first = text.split("\n", 1)[0], count = mark => first.split(mark).length;
+  const delimiter = [",", ";", "\t"].reduce((best, mark) => count(mark) > count(best) ? mark : best);
+  const rows = [[""]];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const row = rows.at(-1), end = row.length - 1, mark = text[i];
+    if (quoted && mark === '"' && text[i + 1] === '"') { row[end] += '"'; i++; }
+    else if (mark === '"') quoted = !quoted;
+    else if (quoted) row[end] += mark;
+    else if (mark === delimiter) row.push("");
+    else if (mark === "\n") rows.push([""]);
+    else if (mark !== "\r") row[end] += mark;
+  }
+  return rows.filter(row => row.length > 1);
+}
+function download() {
+  const link = make("a");
+  link.href = URL.createObjectURL(new Blob([toCsv()], { type: "text/csv" }));
+  link.download = `${DATA.name}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  const left = allCells.filter(isEmpty).length;
+  say(`Downloaded ${link.download}. ${left ? `${left} scores are still empty.` : "All scores are filled in."}`);
+}
+async function load(file) {
+  const [header, ...lines] = parseCsv(await file.text());
+  const found = new Map(lines.map(line => [`${line[0]}|${line[1]}`, line]));
+  if (header?.join() !== DATA.header.join() || lines.length !== DATA.rows.length || !DATA.rows.every(row => found.has(keyOf(row)))) {
+    return say(`${file.name} is not a file of this sheet. Nothing was changed.`);
+  }
+  const count = lines.flatMap(line => line.slice(3, -1)).filter(value => value === "0" || value === "1").length;
+  if (!confirm(`Replace the scores on this page with the ${count} scores of ${file.name}?`)) return;
+  for (const row of DATA.rows) {
+    const line = found.get(keyOf(row)), scores = state.scores[keyOf(row)] = {};
+    DATA.header.slice(3, -1).forEach((name, i) => { if (row.cells[name] !== "-" && /^[01]$/.test(line[i + 3])) scores[name] = Number(line[i + 3]); });
+    state.notes[keyOf(row)] = line.at(-1);
+  }
+  undoList.length = 0;
+  save();
+  showDialogue(state.current);
+  say(`Loaded ${count} scores from ${file.name}.`);
+}
+
+// ---------------------------------------------------------------- start
+for (const { label, one, zero } of DATA.criteria) {
+  const line = make("tr");
+  line.append(make("th", "", label), make("td", "", one), make("td", "", zero));
+  $("criteria").append(line);
+}
+for (const cells of DATA.hard_cases) {
+  const line = make("tr");
+  line.append(...cells.map(text => make("td", "", text)));
+  $("cases").append(line);
+}
+$("more").textContent = DATA.more_rules;
+$("dialogues").append(...dialogues.map((_, index) => {
+  const button = make("button", "", String(index + 1));
+  button.onclick = () => { showDialogue(index); save(); };
+  return button;
+}));
+for (const [id, action] of [["one", () => choose(1)], ["zero", () => choose(0)]]) {
+  // After a mouse click, Enter or Space must not score the next cell by accident.
+  $(id).onclick = event => { if (event.detail) event.currentTarget.blur(); action(); };
+}
+$("continue").onclick = next;
+$("download").onclick = download;
+$("load").onclick = () => $("file").click();
+$("file").onchange = event => { const [file] = event.target.files; event.target.value = ""; if (file) load(file); };
+$("open-rules").onclick = () => $("rules").showModal();
+$("close-rules").onclick = () => $("rules").close();
+document.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest("input") || $("rules").open) return;
+  const action = { 1: () => choose(1), 0: () => choose(0), Backspace: undo, ArrowUp: () => move(-1), ArrowDown: () => move(1),
+    ArrowLeft: () => turnPage(-1), ArrowRight: () => turnPage(1) }[event.key];
+  if (action && !(event.repeat && /^[01]$/.test(event.key))) { event.preventDefault(); action(); }
+});
+window.addEventListener("storage", event => { // the same sheet is open in another tab
+  if (event.key === DATA.key && event.newValue) { const { current } = state; restore(); showDialogue(current); }
+});
+
+let lastActivity = Date.now(), lastTick = Date.now();
+for (const type of ["keydown", "pointermove", "pointerdown", "wheel"]) document.addEventListener(type, () => { lastActivity = Date.now(); }, { passive: true });
+function showTime() { const minutes = Math.floor(state.seconds / 60); $("time").textContent = `Time ${Math.floor(minutes / 60)} h ${minutes % 60} min`; }
+setInterval(() => {
+  const now = Date.now();
+  if (!document.hidden && now - lastActivity < IDLE_MS) state.seconds += Math.min(now - lastTick, 2000) / 1000;
+  lastTick = now;
+  showTime();
+}, 1000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
+window.addEventListener("pagehide", save);
+
+document.title = `Scoring: ${DATA.name}`;
+restore();
+showTime();
+showDialogue(Math.min(state.current, dialogues.length - 1));
+</script>
+</body>
+</html>
