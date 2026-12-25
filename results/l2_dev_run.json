@@ -1,0 +1,22 @@
+{
+  "input": "data/splits/dev.jsonl",
+  "samples": 523,
+  "model": "deepseek/deepseek-v4-flash-0731",
+  "provider": "deepinfra/fp8",
+  "prompt": "teacher_qa_v1",
+  "shots": 3,
+  "example_content": true,
+  "other_sections": false,
+  "reasoning": "off",
+  "temperature": 0,
+  "date": "2026-12-25",
+  "new_api_calls": 423,
+  "cached_calls": 100,
+  "invalid_outputs": 0,
+  "invalid_percent": 0.0,
+  "cost_usd": 0.111769,
+  "usd_per_1000_samples": 0.2137,
+  "api_seconds_per_1000_samples": 2099.2,
+  "input_tokens": 1603941,
+  "output_tokens": 63252
+}

@@ -20,6 +20,32 @@ Work on a branch named `feat/<topic>-<A|B|C|D>` and open a pull request into `ma
 2. Run it on dev and score it with `src.evaluate` (commands in the template docstring).
 3. Fill in your row in `results/results_table.md`. Do not edit the rows of other members.
 
+## LLM answers: few-shot (L2) and zero-shot (L1)
+`llm/few_shot.py` answers every question of a split with an LLM. It finds the 3 train questions nearest to the question
+(TF-IDF cosine) and puts them, with their textbook text and their answers, in front of it. The prompt is
+`prompts/teacher_qa_v1/`. It needs `OPENROUTER_API_KEY` in `.env`:
+```bash
+# Costs about 0.11 USD for the 523 questions of dev. Add --dry-run to see the size of the run without paying.
+python -m src.llm.few_shot --train data/splits/train.jsonl --input data/splits/dev.jsonl \
+    --output results/l2_dev_predictions.jsonl --shots 3 --example-content \
+    --model deepseek/deepseek-v4-flash-0731 --provider deepinfra/fp8
+python -m src.evaluate --gold data/splits/dev.jsonl --pred results/l2_dev_predictions.jsonl \
+    --output results/l2_dev_scores.json
+```
+The file `l2_dev_run.json` next to the predictions has the numbers for the table "LLM runs": model, date, invalid
+outputs, cost and time per 1,000 samples.
+
+For L1, use `--shots 0` with the same model and provider, so that L1 and L2 differ only in the examples.
+
+The settings of L2 were chosen by BLEU on 17 dev dialogues (`--sample-dialogues 17`, 100 questions):
+
+| Setting | BLEU | ROUGE-L |
+|---|---:|---:|
+| `--shots 0` | 9.85 | 0.2913 |
+| `--shots 3` | 15.39 | 0.3342 |
+| `--shots 3 --other-sections` | 16.21 | 0.3450 |
+| `--shots 3 --example-content` (chosen) | **17.25** | **0.3496** |
+
 ## Book parsing and dedup
 ```bash
 python -m src.collect.book_parser --book is_business --input <book>.epub --output data/raw_books/is_business.json

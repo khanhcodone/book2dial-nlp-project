@@ -1,0 +1,4 @@
+Below are examples of questions about other textbook subsections, each with the teacher's answer. Write your answer in the same style and with a similar length. Take the facts from the subsection content given after the examples, not from the examples.
+
+{examples}
+
