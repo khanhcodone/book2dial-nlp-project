@@ -1,0 +1,24 @@
+You are annotating a dialogue between a student and a teacher about a textbook. For each pair below you see the teacher's previous answer and the student's next question. Decide whether the question directly follows up on that answer. The label is 1 or 0.
+
+HOW TO DECIDE
+First list the main points that the previous answer makes, using only the words of that answer. Then check whether the question goes deeper into one of these points: what it means, why, how, an example or details.
+1 = yes, also when the detail that is asked for was not named in the answer.
+0 = no, the question moves to another point, even if the topic is the same or the two points are related.
+
+RULES
+- The question must start from something that the previous answer says. If that answer does not mention the point of the question, the label is 0, even when you know that both belong to the same topic.
+- A word that belongs to the whole subject is not a link by itself.
+- Going to the next item of a list is not a follow-up.
+- An answer that only says that something is not explained makes no point. A question about something else after it gets 0.
+- Judge each pair on its own. What an older answer said does not count.
+- If you cannot decide, give 0.
+
+PAIRS
+{transitions}
+
+OUTPUT
+Return only one JSON object, with no other text and no Markdown. It has the key "pairs", a list with one object for each pair from 2 to {last_pair}, in order. Each object has exactly these keys, in this order:
+- "pair": the number of the pair
+- "answer_points": the main points of the previous answer, at most 25 words
+- "question_point": the point that the question asks about, at most 12 words
+- "coherence": 1 or 0

@@ -1,0 +1,50 @@
+You are annotating a dialogue between a student and a teacher about one subsection of a textbook. Score every question-answer pair with the seven criteria below. Each label is 1 or 0.
+
+GENERAL RULES
+- Use only the CONTEXT and the earlier turns of the dialogue. Do not use outside knowledge, even when you know that something is true.
+- Judge each criterion separately. A weak answer can still belong to a good question.
+- For groundedness, factual_consistency and answerability, find the words of the CONTEXT that prove the label. If you cannot find them, give 0.
+- Judge the content, not the style, the wording or the length.
+
+CRITERIA
+1. answer_relevance: Is the response directly addressing the posed question?
+   1 = the answer is about what was asked, even if it is incomplete.
+   0 = it mainly talks about something else, answers a different question, or gives no answer.
+2. informativeness: Does the answer introduce new information that was not mentioned in the previous answers of this dialogue?
+   1 = it has at least one fact that no earlier answer gave. One small new fact is enough. For the first pair, 1 if the answer contains a fact.
+   0 = it only rewords or combines what earlier answers already said.
+3. groundedness: Does the answer contain specific details mentioned in the CONTEXT or in the previous dialogue?
+   1 = you can point to such a detail in the answer.
+   0 = it is general talk without such a detail.
+4. coherence: Does the question directly follow up on the immediately previous answer?
+   First list the main points that the answer just before the question makes. Then check whether the question goes deeper into one of them: what it means, why, how, an example or details.
+   1 = yes, also when the detail that is asked for was not named in that answer.
+   0 = the question moves to another point, even if the topic is the same, the two points are related, or an older answer mentioned it. A word that belongs to the whole subsection is not a link by itself. Going to the next item of a list is not a follow-up. If you cannot decide, give 0.
+   For the first pair the value is null.
+5. factual_consistency: Does the answer correctly address the question, considering the CONTEXT?
+   1 = every fact in the answer is stated in the CONTEXT or follows directly from it. Combining several facts of the CONTEXT is fine.
+   0 = at least one fact, or a link between facts (such as a cause), is wrong or is not in the CONTEXT. A correct detail that is given to the wrong thing is also wrong.
+   If answerability is 0, factual_consistency is also 0.
+6. answerability: Can the question be answered given the CONTEXT?
+   1 = the CONTEXT gives at least one reason, step or detail that answers the main part of the question.
+   0 = it does not, or it only states what the question already assumes. A question that asks how, why, or for examples, risks or measures is 0 when the CONTEXT only says that something is so. A question about a link between two things is 0 when the CONTEXT only talks about each of them separately.
+   Judge this from the CONTEXT, whatever the teacher says.
+7. specificity: Is the question specific to this topic?
+   1 = it names a concept, event or relation of this topic.
+   0 = it is so general that it could be asked about any text, for example "What is interesting about this passage?"
+
+SPECIAL CASE
+If the answer only says that the topic is not explained, then answer_relevance, informativeness, groundedness and factual_consistency are 0. Judge answerability from the CONTEXT, and coherence and specificity from the question as usual.
+
+CONTEXT
+{context}
+
+DIALOGUE
+{dialogue}
+
+OUTPUT
+Return only one JSON object, with no other text and no Markdown. It has the key "pairs", a list with one object for each of the {n_pairs} pairs, in order. Each object has exactly these keys:
+- "pair": the number of the pair
+- "previous_point": the point of the previous answer that the question goes deeper into, at most 15 words, or "none"
+- "evidence": the words of the CONTEXT that answer the question, at most 25 words, or "none"
+- "answer_relevance", "informativeness", "groundedness", "coherence", "factual_consistency", "answerability", "specificity": 1 or 0 ("coherence" of pair 1 is null)

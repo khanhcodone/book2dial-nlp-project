@@ -12,7 +12,7 @@ Run scripts from the repository root, for example `python -m src.split`.
 | `baselines/` | `lead_k.py`, `tfidf.py` (A) · `w2v_rf.py` (B) · `bilstm.py` (C) · `t5.py` (D) | A, B, C, D |
 | `llm/` | `client.py` (wrapper: base_url, temperature 0, cache, retry, cost log), `zero_shot.py` (B), `few_shot.py` (C) | C, B |
 | `collect/` | `book_parser.py` + one adapter per book in `books/`, `dedup.py`, `generate_dialogs.py`, `finalize_group.py`, `check_schema.py` | B, C |
-| `annotate/` | `llm_judge.py` (LLM labeling), `kappa.py` (agreement) | C |
+| `annotate/` | `llm_judge.py` (LLM labeling), `review.py` (scoring by people, final labels), `kappa.py` (agreement) | C |
 
 ## Adding a method (M1-M4)
 Work on a branch named `feat/<topic>-<A|B|C|D>` and open a pull request into `main`.
@@ -68,6 +68,38 @@ python -m src.collect.check_schema data/group/C/dialogues.jsonl
 ```
 An existing output file is not overwritten, because it may contain labels. To add the next batch, pass
 `--append --start <next id number>`.
+
+Label the dialogues with two LLMs and a person (`docs/annotation_guideline.md`, section 5). Keep the working files in
+`data/group/raw/`, which git ignores:
+```bash
+# 1. Everybody uses the same two models. Neither is from the family of the model that generated the dialogues.
+#    Costs about 0.03 USD for 46 dialogues. Add --dry-run to see the size of the run without paying.
+python -m src.annotate.llm_judge --input data/group/C/dialogues.jsonl --output data/group/raw/llm_labels_1.jsonl \
+    --model qwen/qwen4-35b-a3b --provider coreweave/bf16
+python -m src.annotate.llm_judge --input data/group/C/dialogues.jsonl --output data/group/raw/llm_labels_2.jsonl \
+    --model deepseek/deepseek-v4-flash-0731 --provider deepinfra/fp8
+# 2. Sheet with the pairs on which the models differ, plus 20% of the other pairs. It does not show the LLM labels.
+python -m src.annotate.review review --input data/group/C/dialogues.jsonl \
+    --llm data/group/raw/llm_labels_1.jsonl data/group/raw/llm_labels_2.jsonl --output data/group/raw/review_sheet
+#    Open review_sheet.html in a browser and score with the keys 1 and 0. It works offline and saves the scores in that
+#    browser. At the end, download the CSV and save it as data/group/C/review_sheet.csv.
+# 3. After a person has filled in every score
+python -m src.annotate.review merge --input data/group/C/dialogues.jsonl \
+    --llm data/group/raw/llm_labels_1.jsonl data/group/raw/llm_labels_2.jsonl --member C \
+    --sheet data/group/C/review_sheet.csv --report data/group/C/review_report.csv
+python -m src.collect.check_schema data/group/C/dialogues.jsonl --require-labels
+```
+If the models were wrong in more than 15% of the checked pairs for a criterion, a person scores that criterion for all
+pairs. Commit the filled sheet and the report with the dialogues, because they show what a person decided.
+
+For a pilot round or the cross-check, `python -m src.annotate.review sheet --ids <id> ...` (or `--sample 5`) makes a sheet
+of whole dialogues with the same scoring page, `review labels` turns the filled sheet into a labels file, and
+`src.annotate.kappa` compares two of them. Send the empty sheet to the scorer of the cross-check, who must not open
+`dialogues.jsonl`, because it already holds the labels.
+
+Dialogues that people already agreed on, such as the pilot, are not scored again: pass their labels to `review` and
+`merge` with `--human <file>`. `--provider` keeps every call on one OpenRouter host. Without it, calls may run on hosts
+with different quantization.
 
 Rules: every script takes input and output paths as arguments, uses seed 42, and never contains a key.
 See `.claude/rules/project-rules.md`.
