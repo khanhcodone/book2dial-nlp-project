@@ -20,6 +20,37 @@ Work on a branch named `feat/<topic>-<A|B|C|D>` and open a pull request into `ma
 2. Run it on dev and score it with `src.evaluate` (commands in the template docstring).
 3. Fill in your row in `results/results_table.md`. Do not edit the rows of other members.
 
+## BiLSTM encoder-decoder (M3)
+`baselines/bilstm.py` trains a pointer-generator network (See et al., 2017, without the coverage loss) from scratch on the
+train split. It reads the section title and the question, the previous answer, and the first 400 subwords of the textbook
+text. For every word, a gate chooses between its own vocabulary (8,000 subwords, learned on train) and a word copied from
+the input.
+```bash
+# Training takes 15 to 20 minutes per seed on a laptop GPU with 4 GB.
+python -m src.baselines.bilstm --train data/splits/train.jsonl --input data/splits/dev.jsonl \
+    --output results/m3_seed42_dev_predictions.jsonl --checkpoint checkpoints/m3_seed42.pt --seed 42
+python -m src.evaluate --gold data/splits/dev.jsonl --pred results/m3_seed42_dev_predictions.jsonl \
+    --output results/m3_seed42_dev_scores.json
+```
+Do the same with the seeds 43 and 44, and report the mean and the standard deviation. For the GPU, install the CUDA build
+in a separate environment: `pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132`.
+
+If the checkpoint exists, it is loaded and nothing is trained. This also works without a GPU, and it is how the test split
+is run. Keep the checkpoints: git ignores them, and training again on a GPU gives slightly different weights.
+
+The way of writing the answer was chosen by BLEU on dev with seed 42, and is now the default:
+
+| Setting | BLEU | ROUGE-L |
+|---|---:|---:|
+| `--beam 1 --no-repeat 3` | 25.78 | 0.3804 |
+| `--beam 1 --no-repeat 5` | 26.63 | 0.3888 |
+| `--beam 1 --no-repeat 8` (chosen) | **26.99** | 0.3911 |
+| `--beam 4 --no-repeat 3` | 22.72 | 0.3915 |
+| `--beam 4 --no-repeat 5` | 26.02 | 0.4125 |
+| `--beam 4 --no-repeat 8` | 26.39 | **0.4135** |
+
+`--no-copy` trains the model without copying. With seed 42, BLEU then falls from 26.99 to 16.29.
+
 ## LLM answers: few-shot (L2) and zero-shot (L1)
 `llm/few_shot.py` answers every question of a split with an LLM. It finds the 3 train questions nearest to the question
 (TF-IDF cosine) and puts them, with their textbook text and their answers, in front of it. The prompt is
