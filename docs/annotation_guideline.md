@@ -142,5 +142,10 @@ Write down each case on which the annotators disagreed in the pilot, and the rul
 - One line of a pilot or cross-check file is one dialogue: `{"id": ..., "annotator": ..., "date": ..., "labels": [...]}`.
   `id` is the dialogue id in `dialogues.jsonl` (for a dialogue of the paper, its `uid`), and `labels` has the same
   format as in section 2. Do not copy these labels into `dialogues.jsonl`.
+- The labels of the first pilot round are in `data/group/C/pilot_by_Khanh.jsonl` and `pilot_by_Chuan.jsonl`. Chuan scored
+  alone. Khanh started from the draft of an LLM (Claude), then checked and approved every label. The ids are those of
+  `pilot_sheet.md`: `pilot_01` to `pilot_04` and `pilot_06` are `g03_C_0002`, `0004`, `0005`, `0003` and `0001`, and
+  `pilot_05` is a dialogue of the paper. To compute kappa again:
+  `python -m src.annotate.kappa --files data/group/C/pilot_by_Khanh.jsonl data/group/C/pilot_by_Chuan.jsonl`
 - The log has one row per session, with the columns `date,annotator,step,n_pairs,minutes`. `step` is `pilot`,
   `check` (deciding and checking LLM labels) or `crosscheck`.
