@@ -19,7 +19,7 @@ One row per method. Each member fills in only their own rows.
 | M3 | BiLSTM seq2seq with attention | C | | | | | |
 | M4 | FLAN-T5 fine-tuning | D | | | | | |
 | L1 | LLM zero-shot | B | | | | | |
-| L2 | LLM few-shot, 3 nearest train examples | C | | | | | |
+| L2 | LLM few-shot, 3 nearest train examples | C | **16.80** | **0.3510** | **0.8989** | 0 | [scores](l2_dev_scores.json), [run](l2_dev_run.json) |
 
 ## Test (run once)
 
@@ -38,7 +38,7 @@ One row per method. Each member fills in only their own rows.
 | ID | Split | Model and version | Call date | Invalid outputs (%) | USD per 1,000 samples | Seconds per 1,000 samples | Prompt file |
 |---|---|---|---|---:|---:|---:|---|
 | L1 | | | | | | | |
-| L2 | | | | | | | |
+| L2 | dev | `deepseek/deepseek-v4-flash-0731` on `deepinfra/fp8` | 2026-12-25 | 0.0 | 0.2137 | 2099 | `prompts/teacher_qa_v1/` |
 
 ## Numbers from the paper
 
