@@ -16,10 +16,10 @@ One row per method. Each member fills in only their own rows.
 | M0 | Lead-1 (trivial baseline) | A | 0.30 | 0.1232 | 0.8544 | 0 | [scores](m0_dev_scores.json) |
 | M1 | TF-IDF / BM25 sentence selection | A | | | | | |
 | M2 | Word2Vec + Random Forest sentence ranking | B | | | | | |
-| M3 | BiLSTM seq2seq with attention | C | | | | | |
+| M3 | BiLSTM seq2seq with attention and copying | C | **24.41** ± 2.26 | **0.3907** ± 0.0005 | 0.8976 ± 0.0012 | 0 | mean ± standard deviation of 3 seeds: [42](m3_seed42_dev_scores.json), [43](m3_seed43_dev_scores.json), [44](m3_seed44_dev_scores.json) |
 | M4 | FLAN-T5 fine-tuning | D | | | | | |
 | L1 | LLM zero-shot | B | | | | | |
-| L2 | LLM few-shot, 3 nearest train examples | C | **16.80** | **0.3510** | **0.8989** | 0 | [scores](l2_dev_scores.json), [run](l2_dev_run.json) |
+| L2 | LLM few-shot, 3 nearest train examples | C | 16.80 | 0.3510 | **0.8989** | 0 | [scores](l2_dev_scores.json), [run](l2_dev_run.json) |
 
 ## Test (run once)
 
@@ -28,7 +28,7 @@ One row per method. Each member fills in only their own rows.
 | M0 | Lead-1 (trivial baseline) | A | | | | | |
 | M1 | TF-IDF / BM25 sentence selection | A | | | | | |
 | M2 | Word2Vec + Random Forest sentence ranking | B | | | | | |
-| M3 | BiLSTM seq2seq with attention | C | | | | | |
+| M3 | BiLSTM seq2seq with attention and copying | C | | | | | |
 | M4 | FLAN-T5 fine-tuning | D | | | | | |
 | L1 | LLM zero-shot | B | | | | | |
 | L2 | LLM few-shot, 3 nearest train examples | C | | | | | |
