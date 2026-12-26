@@ -164,6 +164,8 @@ def build_record(section, idx, pairs, errors, rejected, args, client) -> dict:
             "reasoning": args.reasoning,
             "prompt_version": args.prompt_version,
             "date": datetime.now(timezone.utc).date().isoformat(),
+            # chapter parts written by an LLM, see fill_chapter_parts.py
+            **({"llm_parts": section["llm_parts"]} if "llm_parts" in section else {}),
         },
         "rejected_student_turns": rejected,
         "errors": errors,

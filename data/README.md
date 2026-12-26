@@ -22,7 +22,7 @@ One line is one dialogue with 6 QA pairs. One sample is one QA pair.
 | `qas` | list of `{question, answer: {text}}` |
 | `uid` | unique id of the dialogue |
 | `source` | `{title, url, license, ai_clause}`; `ai_clause` says what the book states about AI use |
-| `generator` | at least `{model, date}` |
+| `generator` | at least `{model, date}`; `llm_parts` names the chapter parts that an LLM wrote for the student, if any |
 | `synthetic` | always `true` |
 | `annotator` | member code of the person who decided `labels`; empty before annotation |
 | `labels` | empty, or one object per QA pair with the 7 criteria (`docs/annotation_guideline.md`) |

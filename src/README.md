@@ -3,6 +3,14 @@
 Source code written by the group. The paper's original code stays in `Persona_models/` and `metrics/`.
 Run scripts from the repository root, for example `python -m src.split`.
 
+**On Windows (PowerShell)**, run this once in every new window. Without it, Python may stop with a `UnicodeEncodeError`
+when it prints a character that the Windows encoding does not have:
+```powershell
+$env:PYTHONUTF8 = "1"
+```
+The commands below are written for bash. PowerShell does not accept the `\` at the end of a line: put the whole command on
+one line, or replace each `\` with a backtick (`` ` ``).
+
 | Module | Purpose | Planned owner |
 |---|---|---|
 | `normalize.py` | shared text normalization used by every method | A |
@@ -79,17 +87,40 @@ The settings of L2 were chosen by BLEU on 17 dev dialogues (`--sample-dialogues 
 
 ## Book parsing and dedup
 ```bash
-python -m src.collect.book_parser --book is_business --input <book>.epub --output data/raw_books/is_business.json
+# Keep sections of at least 330 words (the default is 150), unless the group agrees on another length for your book
+python -m src.collect.book_parser --book is_business --input <book>.epub --output data/raw_books/is_business.json \
+    --min-words 330
 python -m src.collect.dedup --book is_business --input-json data/raw_books/is_business.json \
     --output-json data/raw_books/is_business_dedup.json
 ```
-The dedup output is the `--input` of `generate_dialogs`. For another book, add `src/collect/books/<book>.py` with a function
-`extract_chapters(epub_path)` that returns one dict per chapter: `title`, `introduction`, `summary`, `objectives`,
-`bold_terms`, `concepts` and `sections` (a list of `{title, text}`). Only EPUB input is supported.
-Before generating, check the chapter titles and that list items (`<li>`) are kept in the section text.
+The dedup output is the `--input` of the next step, or of `generate_dialogs` if the book has every chapter part. For
+another book, add `src/collect/books/<book>.py` with a function `extract_chapters(epub_path)` that returns one dict per
+chapter: `title`, `introduction`, `summary`, `objectives`, `bold_terms`, `concepts` and `sections` (a list of
+`{title, text}`). Only EPUB input is supported.
+Before generating, check the chapter titles, that list items (`<li>`) are kept in the section text, and that notes of
+the web edition are gone (Pressbooks prints "One or more interactive elements has been excluded from this version").
+
+## Chapter parts that a book does not have
+The student in `generate_dialogs` sees the objectives, introduction, summary and key terms of the chapter. An LLM writes
+the ones that the book does not have, and the report must say so:
+```bash
+# Shows the first prompt, the number of missing parts and the size of the run, without paying
+python -m src.collect.fill_chapter_parts --input data/raw_books/<book>_dedup.json --book <book> --epub <book>.epub \
+    --output data/group/raw/<book>_filled.json --model google/gemma-4-31b-it --dry-run
+```
+- To run it, leave out `--dry-run`. Try `--limit 3` first and read the result. Finished calls are not paid twice.
+- The output is the `--input` of `generate_dialogs`. Keep it in `data/group/raw/`, because `dedup` compares a book with
+  every file in `data/raw_books/`.
+- The parts of a section are written from the other sections of its chapter, so that the student does not see the answers.
+  They stay empty if those sections have fewer than 150 words together.
+- `bold_terms` must hold terms only. If the book prints ordinary phrases in bold, return an empty list from
+  `src/collect/books/<book>.py`, and the LLM picks the key terms.
+- `llm_parts` in the output, and `generator.llm_parts` in the dialogues, list the parts that the LLM wrote. The script also
+  prints how many parts come from the book and from the LLM. These are the numbers for the report.
 
 ## LLM client and dialogue generation (done)
-Put `OPENROUTER_API_KEY` (and optionally `LLM_MODEL`) in a local `.env` (see `.env.example`), then:
+Copy `.env.example` to `.env` and put your key after `OPENROUTER_API_KEY=`. `LLM_MODEL` in that file is the model of the
+group dialogues (paid), and `--model` overrides it. If your `.env` is older, check that the name does not end in `:free`.
 ```bash
 pip install -r requirements.txt
 # Generate Persona dialogues (info level high | medium | low), 6 QA pairs per subsection
@@ -101,6 +132,7 @@ python -m src.collect.generate_dialogs --dump-prompts prompts/persona_v1
 # persona_v1 (default) is the paper's prompt; persona_v2 adds the group's rules: short, on-topic questions and plain, grounded answers
 python -m src.collect.generate_dialogs --prompt-version persona_v2 --dump-prompts prompts/persona_v2
 # Group dialogues: everyone uses this prompt version, level and model (paid model, about 0.0025 USD per dialogue)
+# (--input data/group/raw/<book>_filled.json if an LLM wrote the missing chapter parts)
 python -m src.collect.generate_dialogs --input data/raw_books/<book>_dedup.json \
     --output data/group/raw/<member>_<book>_high.jsonl --info high --prompt-version persona_v2 \
     --model google/gemma-4-31b-it --limit 3
