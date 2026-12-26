@@ -1,0 +1,17 @@
+Task: Write parts of a textbook chapter that the book does not have. A student will read them before asking questions about the chapter.
+
+Rules:
+- Use only the chapter text below. Do not add facts, examples or topics that are not in it.
+- Write about the subject itself, in the style of a textbook. Do not mention the chapter text, its sections or this task.
+- Write plain text without Markdown or LaTeX.
+
+Chapter Title: {chapter_title}
+
+Chapter Text:
+{chapter_text}
+
+Output: Return only one JSON object, with no other text. It has exactly these keys:
+- "learning_objectives": a list of 3 to 5 strings. Each one is something that the student can do after reading the chapter. It starts with a verb such as Define, Describe or Explain, and has at most 15 words.
+- "introduction": one string of 60 to 120 words that opens the chapter. It says what the chapter is about and why that matters, without the details.
+- "summary": one string of 80 to 120 words with the main points of the chapter.
+- "key_terms": a list of 6 to 12 strings with the most important terms. Each one has at most 5 words and is copied exactly from the chapter text.

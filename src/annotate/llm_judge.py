@@ -25,6 +25,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+from typing import Callable
 
 from src.collect.check_schema import CRITERIA
 
@@ -81,9 +82,10 @@ def parse_scores(text: str, numbers: list[int], criteria: list[str]) -> list[dic
     return scores
 
 
-def ask(client, prompt: str, numbers: list[int], criteria: list[str]) -> tuple[list[dict], str | None, int]:
-    """Return (scores, error, retries) for one prompt.
+def ask(client, prompt: str, parse: Callable, max_tokens: int = MAX_TOKENS) -> tuple:
+    """Return (parsed output, error, retries) for one prompt.
 
+    ``parse`` turns the output into the result and raises ValueError when it cannot be used.
     Only new calls count as tries. Invalid replies of an earlier run come from the cache, so
     running the script again gives a failed prompt new tries.
     """
@@ -91,28 +93,30 @@ def ask(client, prompt: str, numbers: list[int], criteria: list[str]) -> tuple[l
     while new_calls <= MAX_FORMAT_RETRIES:
         # The note changes the prompt, so a retry is not answered with the same cached reply.
         note = RETRY_NOTE.format(attempt=attempt, problem=problem) if attempt else ""
-        result = client.chat(prompt + note, max_tokens=MAX_TOKENS)
+        result = client.chat(prompt + note, max_tokens=max_tokens)
         attempt += 1
         new_calls += not result.cached
         if result.error:
-            return [], result.error, attempt - 1
+            return None, result.error, attempt - 1
         try:
             if result.invalid:
                 raise ValueError("empty or cut off")
-            return parse_scores(result.text, numbers, criteria), None, attempt - 1
+            return parse(result.text), None, attempt - 1
         except ValueError as error:
             problem = str(error)
-    return [], f"invalid output: {problem}", attempt - 1
+    return None, f"invalid output: {problem}", attempt - 1
 
 
 def judge(client, templates: dict[str, str], record: dict) -> dict:
     """Score one dialogue. The result has ``error`` instead of ``labels`` when a call fails."""
     prompts = build_prompts(templates, record)
     numbers = list(range(1, len(record["qas"]) + 1))
-    content, error, retries = ask(client, prompts["content"], numbers, CONTENT_CRITERIA)
+    content, error, retries = ask(client, prompts["content"],
+                                  lambda text: parse_scores(text, numbers, CONTENT_CRITERIA))
     coherence = []
     if not error and "coherence" in prompts:
-        coherence, error, more = ask(client, prompts["coherence"], numbers[1:], ["coherence"])
+        coherence, error, more = ask(client, prompts["coherence"],
+                                     lambda text: parse_scores(text, numbers[1:], ["coherence"]))
         retries += more
     if error:
         return {"id": record["id"], "error": error, "retries": retries}
