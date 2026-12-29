@@ -1,0 +1,8 @@
+criterion,pairs,llm_agreement,llm_kappa,decided_by_person,checked,wrong_in_check,score_all_again
+answer_relevance,264,0.981,0.855,5,34,1,no
+informativeness,264,0.777,0.484,59,34,2,no
+groundedness,264,0.996,0.968,1,34,0,no
+coherence,220,0.932,0.864,15,28,2,no
+factual_consistency,264,0.826,0.347,46,34,5,no
+answerability,264,0.830,0.340,45,34,5,no
+specificity,264,0.992,0.000,2,34,1,no
