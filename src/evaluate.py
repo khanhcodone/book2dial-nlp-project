@@ -66,7 +66,7 @@ def align_predictions(gold, predicted):
     return references, predictions
 
 
-def evaluate(references, predictions, model, device, batch_size, rescale=False):
+def evaluate(references, predictions, model, device, batch_size, rescale=True):
     bleu = BLEU(tokenize="13a", lowercase=False)
     bleu_value = bleu.corpus_score(predictions, [references]).score
 

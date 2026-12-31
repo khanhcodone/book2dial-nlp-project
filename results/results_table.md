@@ -14,7 +14,7 @@ One row per method. Each member fills in only their own rows.
 | ID | Method | Owner | BLEU | ROUGE-L | BERTScore | Empty predictions | Notes |
 |---|---|---|---:|---:|---:|---:|---|
 | M0 | Lead-1 (trivial baseline) | A | 0.30 | 0.1232 | 0.8544 | 0 | [scores](m0_dev_scores.json) |
-| M1 | TF-IDF / BM25 sentence selection | A | | | | | |
+| M1 | TF-IDF / BM25 sentence selection | A |0.41341347871941153 |0.13039734905037675 |0.8476700782775879 | | |
 | M2 | Word2Vec + Random Forest sentence ranking | B | | | | | |
 | M3 | BiLSTM seq2seq with attention and copying | C | **24.41** ± 2.26 | **0.3907** ± 0.0005 | 0.8976 ± 0.0012 | 0 | mean ± standard deviation of 3 seeds: [42](m3_seed42_dev_scores.json), [43](m3_seed43_dev_scores.json), [44](m3_seed44_dev_scores.json) |
 | M4 | FLAN-T5 fine-tuning | D | | | | | |
